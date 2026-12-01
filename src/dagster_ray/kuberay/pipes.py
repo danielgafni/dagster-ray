@@ -79,7 +79,7 @@ def _ray_job_from_submit_params(
     )
 
     image = context.run.tags.get("dagster/image")
-    ray_job = ray_job_config.to_k8s(context=context, image=image)
+    ray_job = ray_job_config.to_k8s(image=image)
     ray_job["metadata"]["namespace"] = namespace
     ray_job["spec"]["entrypoint"] = submit_job_params["entrypoint"]
 

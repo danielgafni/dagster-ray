@@ -22,9 +22,9 @@ from dagster._utils.merger import merge_dicts
 from packaging.version import Version
 from pydantic import Field
 
+from dagster_ray._base.utils import get_step_job_name, get_step_key
 from dagster_ray.configs import RayExecutionConfig, RayJobSubmissionClientConfig
 from dagster_ray.core.run_launcher import RayRunLauncher
-from dagster_ray.kuberay.utils import get_k8s_object_name
 from dagster_ray.utils import resolve_env_vars_list
 
 if TYPE_CHECKING:
@@ -143,24 +143,10 @@ class RayStepHandler(StepHandler):
         self.resources = resources
 
     def _get_step_key(self, step_handler_context: StepHandlerContext) -> str:
-        step_keys_to_execute = cast(list[str], step_handler_context.execute_step_args.step_keys_to_execute)
-        assert len(step_keys_to_execute) == 1, "Launching multiple steps is not currently supported"
-        return step_keys_to_execute[0]
+        return get_step_key(step_handler_context)
 
-    def _get_ray_job_submission_id(self, step_handler_context: StepHandlerContext):
-        step_key = self._get_step_key(step_handler_context)
-
-        name_key = get_k8s_object_name(
-            step_handler_context.execute_step_args.run_id,
-            step_key,
-        )
-
-        if step_handler_context.execute_step_args.known_state:
-            retry_state = step_handler_context.execute_step_args.known_state.get_retry_state()
-            if retry_state.get_attempt_count(step_key):
-                return f"dagster-step-{name_key}-{retry_state.get_attempt_count(step_key)}"
-
-        return f"dagster-step-{name_key}"
+    def _get_ray_job_submission_id(self, step_handler_context: StepHandlerContext) -> str:
+        return get_step_job_name(step_handler_context)
 
     def launch_step(self, step_handler_context: StepHandlerContext) -> Iterator[DagsterEvent]:
         step_key = self._get_step_key(step_handler_context)

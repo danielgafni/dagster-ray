@@ -1,15 +1,20 @@
+import copy
+import json
 import os
 import warnings
 from collections.abc import Mapping
 from typing import Any, Literal
 
 import dagster as dg
+import yaml
+from dagster._utils.merger import deep_merge_dicts
 from packaging.version import InvalidVersion, Version
 from pydantic import Field, model_validator
 from typing_extensions import Self
 
-from dagster_ray.kuberay.utils import merge_extra_k8s_fields, remove_none_from_dict
-from dagster_ray.types import AnyDagsterContext
+from dagster_ray.configs import USER_DEFINED_RAY_KEY, RayExecutionConfig
+from dagster_ray.kuberay.utils import merge_extra_k8s_fields, normalize_k8s_label_values, remove_none_from_dict
+from dagster_ray.utils import resolve_env_vars_list
 
 in_k8s = os.environ.get("KUBERNETES_SERVICE_HOST") is not None
 
@@ -351,19 +356,18 @@ class RayClusterSpec(dg.PermissiveConfig):
 
     def to_k8s(
         self,
-        context: AnyDagsterContext,
+        *,
         image: str | None = None,  # is injected into headgroup and workergroups, unless already specified there
         env_vars: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         """Convert into Kubernetes manifests in camelCase format and inject additional information"""
 
-        assert context.log is not None
-
         # TODO: inject self.redis_port and self.dashboard_port into the RayCluster configuration
         # TODO: auto-apply some tags from dagster-k8s/config
 
-        head_group_spec = self.head_group_spec.copy()
-        worker_group_specs = self.worker_group_specs.copy()
+        # deep copies: the injection below mutates nested containers, which must not leak into this config
+        head_group_spec = copy.deepcopy(self.head_group_spec)
+        worker_group_specs = copy.deepcopy(self.worker_group_specs)
 
         k8s_env_vars: list[dict[str, Any]] = []
 
@@ -426,13 +430,12 @@ class RayClusterConfig(dg.Config):
 
     def to_k8s(
         self,
-        context: AnyDagsterContext,
+        *,
         image: str | None = None,  # is injected into headgroup and workergroups, unless already specified there
         labels: Mapping[str, str] | None = None,
         annotations: Mapping[str, str] | None = None,
         env_vars: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
-        assert context.log is not None
         """Convert into Kubernetes manifests in camelCase format and inject additional information"""
 
         labels = labels or {}
@@ -448,7 +451,7 @@ class RayClusterConfig(dg.Config):
                     "annotations": {**self.metadata.get("annotations", {}), **annotations},
                 }
             ),
-            "spec": self.spec.to_k8s(context=context, image=image, env_vars=env_vars),
+            "spec": self.spec.to_k8s(image=image, env_vars=env_vars),
         }
 
 
@@ -504,7 +507,7 @@ class RayJobSpec(dg.PermissiveConfig):
 
     def to_k8s(
         self,
-        context: AnyDagsterContext,
+        *,
         image: str | None = None,  # is injected into headgroup and workergroups, unless already specified there
         env_vars: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
@@ -531,7 +534,7 @@ class RayJobSpec(dg.PermissiveConfig):
                     "ttlSecondsAfterFinished": self.ttl_seconds_after_finished,
                     "shutdownAfterJobFinishes": self.shutdown_after_job_finishes,
                     "suspend": self.suspend,
-                    "rayClusterSpec": self.ray_cluster_spec.to_k8s(context=context, image=image, env_vars=env_vars)
+                    "rayClusterSpec": self.ray_cluster_spec.to_k8s(image=image, env_vars=env_vars)
                     if self.ray_cluster_spec is not None
                     else None,
                 }
@@ -555,7 +558,7 @@ class RayJobConfig(dg.Config):
 
     def to_k8s(
         self,
-        context: AnyDagsterContext,
+        *,
         image: str | None = None,  # is injected into headgroup and workergroups, unless already specified there
         labels: Mapping[str, str] | None = None,
         annotations: Mapping[str, str] | None = None,
@@ -577,11 +580,121 @@ class RayJobConfig(dg.Config):
                 }
             ),
             "spec": self.spec.to_k8s(
-                context=context,
                 image=image,
                 env_vars=env_vars,
             ),
         }
+
+
+class RayJobLaunchConfig(RayExecutionConfig):
+    """How [`kuberay_executor`][dagster_ray.kuberay.executor.kuberay_executor] and [`KubeRayRunLauncher`][dagster_ray.kuberay.run_launcher.KubeRayRunLauncher] build the `RayJob` for a step or a run.
+
+    `runtime_env`, `num_cpus`, `num_gpus` and `resources` take precedence over their `ray_job.spec` equivalents (`runtime_env_yaml`, `entrypoint_num_cpus`, `entrypoint_num_gpus` and `entrypoint_resources`).
+
+    Individual steps (op tags) and runs (run tags) can override any of these fields with the `dagster-ray/config` tag. The tag value is deep-merged into this config: nested dictionaries are merged, lists and other values are replaced.
+    """
+
+    ray_job: RayJobConfig = Field(
+        default_factory=RayJobConfig,
+        description="Configuration for the Kubernetes `RayJob` CR. `metadata.name` and `spec.entrypoint` are set by `dagster-ray`.",
+    )
+    image: str | None = Field(
+        default=None,
+        description="Image to inject into the `RayCluster` spec. Defaults to the `dagster/image` run tag, then to the code location image. Images already provided in the `RayCluster` spec won't be overridden.",
+    )
+    env_vars: list[str] | None = Field(
+        default=None,
+        description="Environment variables to set for the Dagster process in the Ray job, via its `runtime_env`. Each can be of the form `KEY=VALUE` or just `KEY`, in which case the value is taken from the current process.",
+    )
+
+    @model_validator(mode="after")
+    def _reject_memory(self) -> Self:
+        if self.memory is not None:
+            raise ValueError(
+                "`memory` can't be reserved for a KubeRay `RayJob` entrypoint: the `RayJob` CRD has no "
+                "`entrypointMemory` field. Use `resources` or the `RayCluster` spec instead."
+            )
+        return self
+
+    def with_tag_overrides(self, tags: Mapping[str, str]) -> Self:
+        """Deep-merge the `dagster-ray/config` tag, if present, into this config."""
+        if USER_DEFINED_RAY_KEY not in tags:
+            return self
+
+        overrides = json.loads(tags[USER_DEFINED_RAY_KEY])
+        if not isinstance(overrides, dict):
+            raise ValueError(f"The `{USER_DEFINED_RAY_KEY}` tag must be a JSON object, got: {overrides!r}")
+
+        if unknown := set(overrides) - set(RayJobLaunchConfig.model_fields):
+            raise ValueError(
+                f"The `{USER_DEFINED_RAY_KEY}` tag contains unsupported keys: {sorted(unknown)}. "
+                f"Supported keys: {sorted(RayJobLaunchConfig.model_fields)}"
+            )
+
+        return self.model_validate(deep_merge_dicts(self.model_dump(), overrides))
+
+    def build_ray_job(
+        self,
+        *,
+        name: str,
+        entrypoint: str,
+        labels: Mapping[str, str],
+        default_image: str | None,
+        env_vars: Mapping[str, str],
+    ) -> dict[str, Any]:
+        """Build the `RayJob` manifest.
+
+        Args:
+            name: `RayJob` name.
+            entrypoint: Shell command to run as the Ray job.
+            labels: Kubernetes labels for the `RayJob`. Also set as Ray job metadata.
+            default_image: Image to use if `image` is not set.
+            env_vars: Environment variables required by Dagster. They take precedence over `env_vars` and `runtime_env`.
+        """
+        k8s_labels = normalize_k8s_label_values(dict(labels))
+        manifest = self.ray_job.to_k8s(image=self.image or default_image, labels=k8s_labels)
+        manifest["metadata"]["name"] = name
+        manifest["metadata"]["namespace"] = self.ray_job.namespace
+
+        spec = manifest["spec"]
+        spec["entrypoint"] = entrypoint
+
+        if self.runtime_env is not None:
+            runtime_env = copy.deepcopy(self.runtime_env)
+        elif self.ray_job.spec.runtime_env_yaml:
+            runtime_env = yaml.safe_load(self.ray_job.spec.runtime_env_yaml) or {}
+        else:
+            runtime_env = {}
+
+        runtime_env["env_vars"] = {
+            **runtime_env.get("env_vars", {}),
+            **resolve_env_vars_list(self.env_vars),
+            **env_vars,
+        }
+        # quoting every value keeps strings like `1E-5` strings for KubeRay's YAML 1.2 parser
+        spec["runtimeEnvYAML"] = yaml.safe_dump(runtime_env, default_style='"')
+        spec["metadata"] = {**k8s_labels, **(self.ray_job.spec.metadata or {})}
+
+        if self.num_cpus is not None:
+            spec["entrypointNumCpus"] = self.num_cpus
+        if self.num_gpus is not None:
+            spec["entrypointNumGpus"] = self.num_gpus
+        if self.resources is not None:
+            spec["entrypointResources"] = json.dumps(self.resources)
+
+        return manifest
+
+
+class KubeRayLaunchConfig(RayJobLaunchConfig):
+    """[`RayJobLaunchConfig`][dagster_ray.kuberay.configs.RayJobLaunchConfig] plus the Kubernetes connection settings."""
+
+    kube_context: str | None = Field(
+        default=None, description="Kubernetes context to use. Defaults to the current context, or to in-cluster config."
+    )
+    kube_config: str | None = Field(
+        default=None,
+        description="Path to the kubeconfig file. Defaults to the default kubeconfig location, or to in-cluster config.",
+    )
 
 
 class MatchDagsterLabels(dg.Config):

@@ -82,6 +82,29 @@ def format_job_deployment_failure(name: str, namespace: str, status: RayJobStatu
     return message
 
 
+FAILED_JOB_STATUSES = ("FAILED", "STOPPED")
+
+
+def describe_ray_job_failure(name: str, namespace: str, status: RayJobStatus | dict[str, Any]) -> str | None:
+    """Describe why a `RayJob` failed, or return `None` if it hasn't.
+
+    Covers both a failed deployment (e.g. the `RayCluster` never became ready) and a Ray job that
+    failed or was stopped.
+    """
+    status = cast(RayJobStatus, status)
+
+    if status.get("jobDeploymentStatus") in FAILED_JOB_DEPLOYMENT_STATUSES:
+        return format_job_deployment_failure(name, namespace, status)
+
+    if (job_status := status.get("jobStatus")) in FAILED_JOB_STATUSES:
+        message = f"Ray job of RayJob {namespace}/{name} is {job_status}"
+        if status_message := status.get("message"):
+            message += f".\nMessage: {status_message}"
+        return message
+
+    return None
+
+
 class RayJobClient(BaseKubeRayClient[RayJobStatus]):
     def __init__(
         self,
