@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, cast
 
@@ -74,6 +75,8 @@ def ray_executor(init_context: InitExecutorContext) -> Executor:
         defs = dg.Definitions(..., executor=ray_executor])
         ```
 
+    Individual steps can override `runtime_env`, `num_cpus`, `num_gpus`, `memory` and `resources` with the `dagster-ray/config` op tag. The tag is deep-merged into the executor config and takes precedence: nested dictionaries are merged, lists and other values are replaced. Other keys in the tag are ignored.
+
     Example:
         Override configuration for a specific asset
         ```python
@@ -136,11 +139,9 @@ class RayStepHandler(StepHandler):
 
         self.client = client
         self.env_vars = env_vars or []
-        self.runtime_env = runtime_env or {}
-        self.num_cpus = num_cpus
-        self.num_gpus = num_gpus
-        self.memory = memory
-        self.resources = resources
+        self.config = RayExecutionConfig(
+            runtime_env=runtime_env, num_cpus=num_cpus, num_gpus=num_gpus, memory=memory, resources=resources
+        )
 
     def _get_step_key(self, step_handler_context: StepHandlerContext) -> str:
         return get_step_key(step_handler_context)
@@ -170,26 +171,19 @@ class RayStepHandler(StepHandler):
         if remote_job_origin:
             labels["dagster/code-location"] = remote_job_origin.repository_origin.code_location_origin.location_name
 
-        user_provided_config = RayExecutionConfig.from_tags({**step_handler_context.step_tags[step_key]})
+        config = self.config.with_tag_overrides(step_handler_context.step_tags[step_key])
 
         # note! ray modifies the user-provided runtime_env, so we copy it
-        runtime_env = (user_provided_config.runtime_env or self.runtime_env).copy()
+        runtime_env = copy.deepcopy(config.runtime_env or {})
 
-        dagster_env_vars = {
+        runtime_env["env_vars"] = {
+            **runtime_env.get("env_vars", {}),
+            **resolve_env_vars_list(self.env_vars),
+            # required by the step process, so they win
             "DAGSTER_RUN_JOB_NAME": run.job_name,
             "DAGSTER_RUN_STEP_KEY": step_key,
             **{env["name"]: env["value"] for env in step_handler_context.execute_step_args.get_command_env()},
         }
-
-        runtime_env["env_vars"] = {**dagster_env_vars, **runtime_env.get("env_vars", {})}  # type: ignore
-
-        runtime_env["env_vars"].update(resolve_env_vars_list(self.env_vars))
-
-        num_cpus = self.num_cpus or user_provided_config.num_cpus
-        num_gpus = self.num_gpus or user_provided_config.num_gpus
-        memory = self.memory or user_provided_config.memory
-        resources = self.resources or {}
-        resources.update(user_provided_config.resources or {})
 
         yield DagsterEvent.step_worker_starting(
             step_handler_context.get_step_context(step_key),
@@ -206,10 +200,10 @@ class RayStepHandler(StepHandler):
             submission_id=submission_id,
             metadata=labels,
             runtime_env=runtime_env,
-            entrypoint_num_cpus=num_cpus,
-            entrypoint_num_gpus=num_gpus,
-            entrypoint_memory=memory,
-            entrypoint_resources=resources,
+            entrypoint_num_cpus=config.num_cpus,
+            entrypoint_num_gpus=config.num_gpus,
+            entrypoint_memory=config.memory,
+            entrypoint_resources=config.resources,
         )
 
     def check_step_health(self, step_handler_context: StepHandlerContext) -> CheckStepHealthResult:

@@ -7,12 +7,11 @@ from typing import Any, Literal
 
 import dagster as dg
 import yaml
-from dagster._utils.merger import deep_merge_dicts
 from packaging.version import InvalidVersion, Version
 from pydantic import Field, model_validator
 from typing_extensions import Self
 
-from dagster_ray.configs import USER_DEFINED_RAY_KEY, RayExecutionConfig
+from dagster_ray.configs import USER_DEFINED_RAY_KEY, RayExecutionConfig, parse_ray_config_tag
 from dagster_ray.kuberay.utils import merge_extra_k8s_fields, normalize_k8s_label_values, remove_none_from_dict
 from dagster_ray.utils import resolve_env_vars_list
 
@@ -480,9 +479,11 @@ class RayJobSpec(dg.PermissiveConfig):
     runtime_env_yaml: str | None = None
     job_id: str | None = None
     submission_mode: Literal["K8sJobMode", "HTTPMode", "InteractiveMode", "SidecarMode"] = "K8sJobMode"
-    entrypoint_resources: str | None = None
+    entrypoint_resources: str | None = Field(
+        default=None,
+        description='Custom resources to reserve for the entrypoint, as a JSON object, e.g. `{"Custom1": 1}`.',
+    )
     entrypoint_num_cpus: float | None = None
-    entrypoint_memory: float | None = None
     entrypoint_num_gpus: float | None = None
     ttl_seconds_after_finished: int | None = 5 * 60  # 5 minutes
     shutdown_after_job_finishes: bool = True
@@ -501,6 +502,17 @@ class RayJobSpec(dg.PermissiveConfig):
             raise ValueError(
                 "KubeRay does not support auth_options.enable_k8s_token_auth for RayJob and marks the "
                 "spec invalid. Use KubeRayCluster for Kubernetes-delegated token auth."
+            )
+
+        return self
+
+    @model_validator(mode="after")
+    def _reject_entrypoint_memory(self) -> Self:
+        """The `RayJob` CRD has no `entrypointMemory` field, so Kubernetes would drop it without an error."""
+        if {"entrypoint_memory", "entrypointMemory"} & set(self.model_extra or {}):
+            raise ValueError(
+                "The `RayJob` CRD has no `entrypointMemory` field, so entrypoint memory can't be reserved. "
+                "Use `entrypoint_resources` or the `RayCluster` spec instead."
             )
 
         return self
@@ -529,7 +541,6 @@ class RayJobSpec(dg.PermissiveConfig):
                     "submissionMode": self.submission_mode,
                     "entrypointResources": self.entrypoint_resources,
                     "entrypointNumCpus": self.entrypoint_num_cpus,
-                    "entrypointMemory": self.entrypoint_memory,
                     "entrypointNumGpus": self.entrypoint_num_gpus,
                     "ttlSecondsAfterFinished": self.ttl_seconds_after_finished,
                     "shutdownAfterJobFinishes": self.shutdown_after_job_finishes,
@@ -616,22 +627,23 @@ class RayJobLaunchConfig(RayExecutionConfig):
             )
         return self
 
+    @classmethod
+    def tag_override_fields(cls) -> frozenset[str]:
+        return frozenset(RayJobLaunchConfig.model_fields)
+
     def with_tag_overrides(self, tags: Mapping[str, str]) -> Self:
-        """Deep-merge the `dagster-ray/config` tag, if present, into this config."""
-        if USER_DEFINED_RAY_KEY not in tags:
-            return self
+        """Deep-merge the `dagster-ray/config` tag, if present, into this config.
 
-        overrides = json.loads(tags[USER_DEFINED_RAY_KEY])
-        if not isinstance(overrides, dict):
-            raise ValueError(f"The `{USER_DEFINED_RAY_KEY}` tag must be a JSON object, got: {overrides!r}")
-
-        if unknown := set(overrides) - set(RayJobLaunchConfig.model_fields):
+        Unlike other `dagster-ray` executors, unknown keys raise: these fields are a superset of theirs, so an
+        unknown key is a mistake rather than a key meant for another executor.
+        """
+        if unknown := set(parse_ray_config_tag(tags)) - self.tag_override_fields():
             raise ValueError(
                 f"The `{USER_DEFINED_RAY_KEY}` tag contains unsupported keys: {sorted(unknown)}. "
-                f"Supported keys: {sorted(RayJobLaunchConfig.model_fields)}"
+                f"Supported keys: {sorted(self.tag_override_fields())}"
             )
 
-        return self.model_validate(deep_merge_dicts(self.model_dump(), overrides))
+        return super().with_tag_overrides(tags)
 
     def build_ray_job(
         self,

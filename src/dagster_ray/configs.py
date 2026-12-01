@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from typing import Any, Literal
 
 import dagster as dg
+from dagster._utils.merger import deep_merge_dicts
 from pydantic import Field
+from typing_extensions import Self
 
 USER_DEFINED_RAY_KEY = "dagster-ray/config"
 DAGSTER_RAY_NAMESPACES_ENV_VAR = "DAGSTER_RAY_NAMESPACES"
@@ -40,11 +43,32 @@ class RayExecutionConfig(dg.Config):
     resources: dict[str, float] | None = Field(default=None, description="Custom resources to allocate.")
 
     @classmethod
-    def from_tags(cls, tags: Mapping[str, str]) -> RayExecutionConfig:
-        if USER_DEFINED_RAY_KEY in tags:
-            return cls.model_validate_json(tags[USER_DEFINED_RAY_KEY])
-        else:
-            return cls()
+    def tag_override_fields(cls) -> frozenset[str]:
+        """Fields the `dagster-ray/config` tag can override."""
+        return frozenset(RayExecutionConfig.model_fields)
+
+    def with_tag_overrides(self, tags: Mapping[str, str]) -> Self:
+        """Deep-merge the `dagster-ray/config` tag, if present, into this config.
+
+        Tag values take precedence. Nested dictionaries are merged, lists and other values are replaced.
+        Keys outside `tag_override_fields` are ignored, so a tag written for another `dagster-ray` executor or run launcher doesn't fail here.
+        """
+        allowed = self.tag_override_fields()
+        overrides = {key: value for key, value in parse_ray_config_tag(tags).items() if key in allowed}
+        if not overrides:
+            return self
+        return self.model_validate(deep_merge_dicts(self.model_dump(), overrides))
+
+
+def parse_ray_config_tag(tags: Mapping[str, str]) -> dict[str, Any]:
+    """The `dagster-ray/config` tag as a dictionary, empty if the tag isn't set."""
+    if USER_DEFINED_RAY_KEY not in tags:
+        return {}
+
+    value = json.loads(tags[USER_DEFINED_RAY_KEY])
+    if not isinstance(value, dict):
+        raise ValueError(f"The `{USER_DEFINED_RAY_KEY}` tag must be a JSON object, got: {value!r}")
+    return value
 
 
 class RayJobSubmissionClientConfig(dg.Config):

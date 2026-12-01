@@ -372,7 +372,6 @@ def distributed_computation(
                 "pip": ["dagster-pipes", "torch"],  # (1)!
             },
             "entrypoint_num_cpus": 1.0,
-            "entrypoint_memory": 2 * 1024 * 1024 * 1024,  # 2GB
         },
         extras={
             "num_partitions": config.num_partitions,

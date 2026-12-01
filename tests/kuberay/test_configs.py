@@ -134,7 +134,6 @@ def test_declared_fields_all_reach_the_manifest() -> None:
         "submission_mode": "HTTPMode",
         "entrypoint_resources": "sentinel-22",
         "entrypoint_num_cpus": 23.0,
-        "entrypoint_memory": 24.0,
         "entrypoint_num_gpus": 25.0,
         "ttl_seconds_after_finished": 26,
         "shutdown_after_job_finishes": False,
@@ -148,6 +147,13 @@ def test_declared_fields_all_reach_the_manifest() -> None:
 
     for name, value in sentinels.items():
         assert value in emitted, f"{name!r} (={value!r}) is missing from the RayJob manifest"
+
+
+@pytest.mark.parametrize("field", ["entrypoint_memory", "entrypointMemory"])
+def test_entrypoint_memory_is_rejected(field: str) -> None:
+    """The `RayJob` CRD has no `entrypointMemory` field, so Kubernetes would drop it without an error."""
+    with pytest.raises(ValueError, match="entrypointMemory"):
+        RayJobSpec.model_validate({field: 1024})
 
 
 def test_pre_running_deadline_seconds_is_omitted_by_default() -> None:

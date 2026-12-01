@@ -1,3 +1,4 @@
+import json
 import os
 import socket
 import subprocess
@@ -20,8 +21,15 @@ RAY_POD_RESOURCES = {
     "requests": {"cpu": "100m", "memory": "512Mi"},
     "limits": {"cpu": "1", "memory": "2Gi"},
 }
-# the object store default is 30% of the memory limit
-RAY_START_PARAMS = {"num-cpus": "1", "object-store-memory": str(200 * 1024**2)}
+# a custom resource every test Ray node has, for tests requesting entrypoint resources
+TEST_RAY_RESOURCE = "dagster_test"
+# the object store default is 30% of the memory limit.
+# `ray start --resources` takes a JSON object. KubeRay puts the value into a shell command as is, so it has to be quoted
+RAY_START_PARAMS = {
+    "num-cpus": "1",
+    "object-store-memory": str(200 * 1024**2),
+    "resources": json.dumps(json.dumps({TEST_RAY_RESOURCE: 1})),
+}
 # KubeRay's default head readiness probe, polled every second instead of every 5 after a 10 second delay
 HEAD_READINESS_PROBE = {
     "exec": {

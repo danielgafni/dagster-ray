@@ -13,6 +13,7 @@ import pytest
 
 from dagster_ray.kuberay import kuberay_executor
 from tests.kuberay.fake_rayjob_client import FakeRayJobClient
+from tests.kuberay.utils import TEST_RAY_RESOURCE
 
 NAMESPACE = "test-namespace"
 IMAGE = "test-image"
@@ -147,7 +148,15 @@ def test_kuberay_executor_rejects_memory(fake_client: type[FakeRayJobClient], da
     assert "entrypointMemory" in str(run_failure.event_specific_data)
 
 
-@dg.op(tags={"dagster-ray/config": {"runtime_env": {"env_vars": {"FROM_TAG": "1E-5"}}}})
+@dg.op(
+    tags={
+        "dagster-ray/config": {
+            "runtime_env": {"env_vars": {"FROM_TAG": "1E-5"}},
+            # the Ray job stays pending unless KubeRay passes this through correctly
+            "resources": {TEST_RAY_RESOURCE: 1},
+        }
+    }
+)
 def op_in_ray_job() -> None:
     import ray  # noqa: TID253
 

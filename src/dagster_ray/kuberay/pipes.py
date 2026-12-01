@@ -43,8 +43,12 @@ if TYPE_CHECKING:
     from ray.job_submission import JobSubmissionClient
 
 
-def _build_ray_resources_param(resources: dict[str, float]) -> str:
-    return '"' + json.dumps(resources).replace('"', '\\"').replace("'", '\\"') + '"'
+def _reject_entrypoint_memory(submit_job_params: SubmitJobParams) -> None:
+    if submit_job_params.get("entrypoint_memory") is not None:
+        raise ValueError(
+            "`entrypoint_memory` can't be reserved for a KubeRay `RayJob` entrypoint: the `RayJob` CRD has no "
+            "`entrypointMemory` field. Use `entrypoint_resources` or the `RayCluster` spec instead."
+        )
 
 
 def _ray_job_from_submit_params(
@@ -59,6 +63,8 @@ def _ray_job_from_submit_params(
     auto-generate their specs. Uses the ``dagster/image`` run tag for
     the container image.
     """
+    _reject_entrypoint_memory(submit_job_params)
+
     runtime_env_yaml = None
     if runtime_env := submit_job_params.get("runtime_env"):
         runtime_env_yaml = yaml.safe_dump(runtime_env, default_style='"')
@@ -69,8 +75,7 @@ def _ray_job_from_submit_params(
             runtime_env_yaml=runtime_env_yaml,
             entrypoint_num_cpus=submit_job_params.get("entrypoint_num_cpus"),
             entrypoint_num_gpus=submit_job_params.get("entrypoint_num_gpus"),
-            entrypoint_memory=submit_job_params.get("entrypoint_memory"),
-            entrypoint_resources=_build_ray_resources_param(er)
+            entrypoint_resources=json.dumps(er)
             if (er := submit_job_params.get("entrypoint_resources")) is not None
             else None,
             metadata=submit_job_params.get("metadata"),
@@ -91,6 +96,8 @@ def _merge_submit_params_into_ray_job(
     submit_job_params: SubmitJobParams,
 ) -> dict[str, Any]:
     """Merge ``submit_job_params`` into a KubeRay RayJob manifest, warning on conflicts."""
+    _reject_entrypoint_memory(submit_job_params)
+
     ray_job = copy.deepcopy(ray_job)
 
     def _set(key: str, value: Any) -> None:
@@ -112,11 +119,9 @@ def _merge_submit_params_into_ray_job(
     if (num_gpus := submit_job_params.get("entrypoint_num_gpus")) is not None:
         _set("entrypointNumGpus", num_gpus)
 
-    if (memory := submit_job_params.get("entrypoint_memory")) is not None:
-        _set("entrypointMemory", memory)
-
     if (resources := submit_job_params.get("entrypoint_resources")) is not None:
-        _set("entrypointResources", _build_ray_resources_param(resources))
+        # a plain JSON object: KubeRay quotes it for the submitter shell itself
+        _set("entrypointResources", json.dumps(resources))
 
     if (metadata := submit_job_params.get("metadata")) is not None:
         _set("metadata", metadata)
