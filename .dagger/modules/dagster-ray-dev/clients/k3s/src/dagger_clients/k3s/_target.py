@@ -3,4 +3,4 @@
 NAME = "k3s"
 REF = "github.com/marcosnils/daggerverse/k3s@c07646d1bf7f6079dab47ba152c767e062aa0f58"
 PIN = "c07646d1bf7f6079dab47ba152c767e062aa0f58"
-CORE_DIGEST = "sha256:175e626422bfb81c2d51269ec16740ec9401baebfac4ac02d30aee15ef9efa71"
+CORE_DIGEST = "sha256:a6bab7913d4a326f4846ffac8429cf4b6660acff94faa3c2711d1d45a427e85d"

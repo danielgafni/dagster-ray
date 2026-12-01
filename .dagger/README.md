@@ -4,7 +4,7 @@ Runs all of CI as Dagger checks: ruff, basedpyright, the docs build and the test
 
 ## Layout
 
-- `../dagger.toml`: the workspace. Installs the Python SDK and this module as the entrypoint.
+- `../dagger.toml`: the workspace. Installs the Python SDK, this module as the entrypoint, and `dagger.io/skill`, which generates the Dagger agent skill into `.agents/skills` and `.claude/skills`.
 - `modules/dagster-ray-dev/src/dagster_ray_dev/`:
   - `main.py`: `DagsterRayDev`, the entrypoint object. Holds the `ruff-check`, `ruff-format`, `typecheck` and `build-docs` checks and the `gen-docs` generator.
   - `compatibility.py`: renders `docs/compatibility_matrix.md` from `pyproject.toml` and `test-matrix.toml` for `gen-docs`. The `dagster-ray-dev/stale` check fails when the page is out of date.

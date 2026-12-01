@@ -13,7 +13,7 @@
 
   # Dagger 1.0 betas are not packaged in nixpkgs or github:dagger/nix yet.
   dagger = let
-    version = "1.0.0-beta.25";
+    version = "1.0.0-beta.31";
     platform = "${
       if pkgs.stdenv.hostPlatform.isDarwin
       then "darwin"
@@ -25,10 +25,10 @@
     }";
     # from https://dl.dagger.io/dagger/releases/${version}/checksums.txt
     hashes = {
-      darwin_amd64 = "0705f500896e2de340c9327f4337b0e7f022365a8b68d362f3c9e56a96f30359";
-      darwin_arm64 = "b15fc7bb2d2c1545854d118d9410093768a745ca6320adea5f97d6d1e18fda51";
-      linux_amd64 = "32405fd37daa95d9444e9faf66b9d6bd1ddd1580916f145fa2fc6f3cec6e7b69";
-      linux_arm64 = "0f5abed7003cfaa2b6bcbb85286c802d0119336a805f54589f3859c9a4f02b0a";
+      darwin_amd64 = "25e54053a909ca2d13756c34094bf7f9b9e8fd64d8fe8fbac7e14e46c7579a08";
+      darwin_arm64 = "36bca560333ba784964800556ed957b7b1027fd77460674d6f8528a4e682963b";
+      linux_amd64 = "c5befd46d137224dead9419c346927026d5dceb7707e7a5f26d867432015d2d0";
+      linux_arm64 = "f4ab111e9e0715068c64a8754fd83829d7d5c28d47c20a0e7e254608cb985ba8";
     };
   in
     pkgs.stdenvNoCC.mkDerivation {

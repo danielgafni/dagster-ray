@@ -3,7 +3,7 @@ import shlex
 from dagger import field, function, object_type
 from dagger.telemetry import get_tracer
 from dagger_clients.core import File, core
-from dagger_clients.k3s import K3S, k3_s
+from dagger_clients.k3s import K3S, k3s
 
 from dagster_ray_dev.registry import REGISTRY_HOST, registry
 
@@ -81,7 +81,7 @@ class KuberayCluster:
 
     async def _start(self) -> K3S:
         """Start k3s and install the KubeRay operator. The cluster runs until the session ends."""
-        cluster = k3_s(self.name(), image=f"rancher/k3s:v{self.kubernetes_version}-k3s1")
+        cluster = k3s(self.name(), image=f"rancher/k3s:v{self.kubernetes_version}-k3s1")
         cluster = cluster.with_container(
             cluster.container()
             .with_service_binding("registry", registry())
