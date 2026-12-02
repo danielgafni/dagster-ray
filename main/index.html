@@ -1,4 +1,6 @@
 
+
+
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
@@ -10,7 +12,8 @@
       
       
       
-        <link rel="canonical" href="https://danielgafni.github.io/main/">
+        <link rel="canonical" href="https://danielgafni.github.io/dagster-ray/main/">
+      
       
       
       
@@ -22,7 +25,7 @@
       
       
       <link rel="icon" href="./assets/logo.svg">
-      <meta name="generator" content="zensical-0.0.74">
+      <meta name="generator" content="zensical-0.1.4">
     
     
       
@@ -33,12 +36,13 @@
       
         
       
-      <link rel="stylesheet" href="./assets/stylesheets/modern/main.4ab2de0c.min.css">
+      <link rel="stylesheet" href="./assets/stylesheets/modern/main.5cb9f1ba.min.css">
       
         
           
         
         <link rel="stylesheet" href="./assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
       
       
 
@@ -68,15 +72,15 @@
   <meta property="og:type" content="website" />
 <meta property="og:title" content="dagster-ray" />
 <meta property="og:description" content="dagster-ray connects Dagster to Ray: it can send work to a Ray cluster you already run, or let Dagster manage its own clusters on Kubernetes with KubeRay." />
-<meta property="og:image" content="https://danielgafni.github.io/main/assets/images/social/index.png" />
+<meta property="og:image" content="https://danielgafni.github.io/dagster-ray/main/assets/images/social/index.png" />
 <meta property="og:image:type" content="image/png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:url" content="https://danielgafni.github.io/main/" />
+<meta property="og:url" content="https://danielgafni.github.io/dagster-ray/main/" />
 <meta property="twitter:card" content="summary_large_image" />
 <meta property="twitter:title" content="dagster-ray" />
 <meta property="twitter:description" content="dagster-ray connects Dagster to Ray: it can send work to a Ray cluster you already run, or let Dagster manage its own clusters on Kubernetes with KubeRay." />
-<meta property="twitter:image" content="https://danielgafni.github.io/main/assets/images/social/index.png" />
+<meta property="twitter:image" content="https://danielgafni.github.io/dagster-ray/main/assets/images/social/index.png" />
 </head>
   
   
@@ -1297,8 +1301,8 @@
 </span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>    <span class="k">return</span> <span class="nb">sum</span><span class="p">(</span><span class="n">ray</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">futures</span><span class="p">))</span>
 </span></code></pre></div></p>
 <ol>
-<li><img alt="⚡" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a1.svg" title=":zap:" /> I am already running in Ray!</li>
-<li><img alt="💡" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> <code>RayResource</code> is a type annotation that provides a common interface for Ray resources</li>
+<li><img alt="⚡" aria-hidden="true" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a1.svg" title=":zap:" /> I am already running in Ray!</li>
+<li><img alt="💡" aria-hidden="true" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> <code>RayResource</code> is a type annotation that provides a common interface for Ray resources</li>
 </ol>
 <p>Now use <a href="api/core/#dagster_ray.core.resources.LocalRay"><code>LocalRay</code></a> for development and swap it with a thick cluster in Kubernetes!</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">dagster_ray</span><span class="w"> </span><span class="kn">import</span> <span class="n">LocalRay</span>
@@ -1453,12 +1457,12 @@
 <div class="grid cards">
 <ul>
 <li>
-<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3 1 9l11 6 9-4.91V17h2V9M5 13.18v4L12 21l7-3.82v-4L12 17z"/></svg></span> <strong><a href="tutorial/">Tutorial</a></strong></p>
+<p><span aria-hidden="true" class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3 1 9l11 6 9-4.91V17h2V9M5 13.18v4L12 21l7-3.82v-4L12 17z"/></svg></span> <strong><a href="tutorial/">Tutorial</a></strong></p>
 <hr />
 <p>Step-by-step guide with practical examples to get you started with <code>dagster-ray</code></p>
 </li>
 <li>
-<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M7 7H5a2 2 0 0 0-2 2v8h2v-4h2v4h2V9a2 2 0 0 0-2-2m0 4H5V9h2m7-2h-4v10h2v-4h2a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2m0 4h-2V9h2m6 0v6h1v2h-4v-2h1V9h-1V7h4v2Z"/></svg></span> <strong><a href="api/">API Reference</a></strong></p>
+<p><span aria-hidden="true" class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M7 7H5a2 2 0 0 0-2 2v8h2v-4h2v4h2V9a2 2 0 0 0-2-2m0 4H5V9h2m7-2h-4v10h2v-4h2a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2m0 4h-2V9h2m6 0v6h1v2h-4v-2h1V9h-1V7h4v2Z"/></svg></span> <strong><a href="api/">API Reference</a></strong></p>
 <hr />
 <p>Complete documentation of all classes, methods, and configuration options</p>
 </li>
@@ -1549,7 +1553,8 @@
       <script id="__config" type="application/json">{"annotate":null,"base":".","features":["content.code.copy","content.code.select","content.tabs.link","navigation.tabs","navigation.tabs.sticky","navigation.sections","navigation.expand","navigation.path","navigation.top","search.highlight","search.share","search.suggest","content.code.annotate","content.tooltips"],"redirect":null,"search":"./assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"provider":"mike"}}</script>
     
     
-      <script src="./assets/javascripts/bundle.d31f0ffa.min.js"></script>
+      <script src="./assets/javascripts/bundle.ef37db6d.min.js"></script>
+      
       
     
   </body>

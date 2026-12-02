@@ -1,4 +1,6 @@
 
+
+
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
@@ -10,7 +12,8 @@
       
       
       
-        <link rel="canonical" href="https://danielgafni.github.io/main/tutorial/kuberay/">
+        <link rel="canonical" href="https://danielgafni.github.io/dagster-ray/main/tutorial/kuberay/">
+      
       
       
       
@@ -24,7 +27,7 @@
       
       
       <link rel="icon" href="../../assets/logo.svg">
-      <meta name="generator" content="zensical-0.0.74">
+      <meta name="generator" content="zensical-0.1.4">
     
     
       
@@ -35,12 +38,13 @@
       
         
       
-      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.4ab2de0c.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.5cb9f1ba.min.css">
       
         
           
         
         <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
       
       
 
@@ -70,15 +74,15 @@
   <meta property="og:type" content="website" />
 <meta property="og:title" content="KubeRay - dagster-ray" />
 <meta property="og:description" content="Let Dagster create the Ray clusters its steps need on Kubernetes with KubeRay, and remove them when the work is done." />
-<meta property="og:image" content="https://danielgafni.github.io/main/assets/images/social/tutorial/kuberay.png" />
+<meta property="og:image" content="https://danielgafni.github.io/dagster-ray/main/assets/images/social/tutorial/kuberay.png" />
 <meta property="og:image:type" content="image/png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:url" content="https://danielgafni.github.io/main/tutorial/kuberay/" />
+<meta property="og:url" content="https://danielgafni.github.io/dagster-ray/main/tutorial/kuberay/" />
 <meta property="twitter:card" content="summary_large_image" />
 <meta property="twitter:title" content="KubeRay - dagster-ray" />
 <meta property="twitter:description" content="Let Dagster create the Ray clusters its steps need on Kubernetes with KubeRay, and remove them when the work is done." />
-<meta property="twitter:image" content="https://danielgafni.github.io/main/assets/images/social/tutorial/kuberay.png" />
+<meta property="twitter:image" content="https://danielgafni.github.io/dagster-ray/main/assets/images/social/tutorial/kuberay.png" />
 </head>
   
   
@@ -1657,7 +1661,7 @@ The lock is considered expired once <code>ttl_seconds</code> has passed since it
 </span><span id="__span-10-36"><a id="__codelineno-10-36" name="__codelineno-10-36" href="#__codelineno-10-36"></a><span class="p">)</span>
 </span></code></pre></div>
 <ol>
-<li><img alt="💡" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> <code>dagster-pipes</code> has to be installed in the remote environment!</li>
+<li><img alt="💡" aria-hidden="true" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> <code>dagster-pipes</code> has to be installed in the remote environment!</li>
 </ol>
 <p>When materializing the asset, <code>PipesKubeRayJobClient</code> will submit the script as a <code>RayJob</code> custom resource, monitor its status, and stream back logs and Dagster metadata.</p>
 <h2 id="kuberay_executor">kuberay_executor<a class="headerlink" href="#kuberay_executor" title="Permanent link">&para;</a></h2>
@@ -1701,8 +1705,8 @@ The lock is considered expired once <code>ttl_seconds</code> has passed since it
 </span><span id="__span-11-25"><a id="__codelineno-11-25" name="__codelineno-11-25" href="#__codelineno-11-25"></a><span class="n">defs</span> <span class="o">=</span> <span class="n">dg</span><span class="o">.</span><span class="n">Definitions</span><span class="p">(</span><span class="n">assets</span><span class="o">=</span><span class="p">[</span><span class="n">my_asset</span><span class="p">],</span> <span class="n">executor</span><span class="o">=</span><span class="n">executor</span><span class="p">)</span>
 </span></code></pre></div>
 <ol>
-<li><img alt="💡" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> The executor sets <code>DAGSTER_PG_PASSWORD</code> for the step through the <code>runtime_env</code> of the Ray job. A name without a value takes its value from the process that launches the step.</li>
-<li><img alt="💡" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> The tag is deep-merged into the executor config for this step. Nested dictionaries are merged. Lists and other values are replaced.</li>
+<li><img alt="💡" aria-hidden="true" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> The executor sets <code>DAGSTER_PG_PASSWORD</code> for the step through the <code>runtime_env</code> of the Ray job. A name without a value takes its value from the process that launches the step.</li>
+<li><img alt="💡" aria-hidden="true" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> The tag is deep-merged into the executor config for this step. Nested dictionaries are merged. Lists and other values are replaced.</li>
 </ol>
 <p>For all options, see <a href="../../api/kuberay/#dagster_ray.kuberay.configs.KubeRayLaunchConfig"><code>KubeRayLaunchConfig</code></a>. The executor rejects <code>memory</code>, because the <code>RayJob</code> CRD has no field to reserve entrypoint memory.</p>
 <p>KubeRay keeps a <code>RayJob</code> after it finishes. To delete finished <code>RayJob</code>s, configure a <a href="#deletion-strategy">deletion strategy</a>.</p>
@@ -1840,7 +1844,8 @@ The lock is considered expired once <code>ttl_seconds</code> has passed since it
       <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","content.code.select","content.tabs.link","navigation.tabs","navigation.tabs.sticky","navigation.sections","navigation.expand","navigation.path","navigation.top","search.highlight","search.share","search.suggest","content.code.annotate","content.tooltips"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"provider":"mike"}}</script>
     
     
-      <script src="../../assets/javascripts/bundle.d31f0ffa.min.js"></script>
+      <script src="../../assets/javascripts/bundle.ef37db6d.min.js"></script>
+      
       
     
   </body>
