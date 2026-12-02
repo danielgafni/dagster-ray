@@ -141,7 +141,12 @@ def wait_for_run(
             )
 
         time.sleep(0.5)
-    raise TimeoutError(f"run {run_id} did not reach {statuses}")
+    run = instance.get_run_by_id(run_id)
+    assert run is not None
+    raise TimeoutError(
+        f"run {run_id} did not reach {statuses}, it is {run.status}.\n"
+        f"{instance.run_launcher.get_run_worker_debug_info(run)}"
+    )
 
 
 def test_get_ray_job_name_fits_kuberay_limit():

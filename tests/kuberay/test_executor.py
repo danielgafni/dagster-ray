@@ -23,6 +23,14 @@ NAMESPACE = "test-namespace"
 IMAGE = "test-image"
 
 
+def step_failures(result: dg.JobExecutionResult) -> str:
+    """The full message of every step failure, for assertion messages that pytest doesn't truncate."""
+    return "\n\n".join(
+        f"{event.step_key}: {event.step_failure_data.error.message if event.step_failure_data.error else None}"
+        for event in result.get_step_failure_events()
+    )
+
+
 @pytest.fixture
 def fake_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[type[FakeRayJobClient]]:
     monkeypatch.setattr("dagster_ray.kuberay.executor.RayJobClient", FakeRayJobClient)
@@ -95,7 +103,7 @@ def test_kuberay_executor(fake_client: type[FakeRayJobClient], dagster_instance:
         instance=dagster_instance,
         run_config=run_config(runtime_env={"env_vars": {"FROM_EXECUTOR": "executor"}}),
     ) as result:
-        assert result.success, result.get_step_failure_events()[0].event_specific_data
+        assert result.success, step_failures(result)
         assert result.output_for_node("add_one") == 2
 
     ray_jobs = {ray_job["metadata"]["labels"]["dagster/step-key"]: ray_job for ray_job in fake_client.ray_jobs.values()}
@@ -183,7 +191,7 @@ def test_kuberay_executor_in_kubernetes(postgres_storage: dict, kuberay_launch_c
             instance=instance,
             run_config={"execution": {"config": {"kuberay": kuberay_launch_config}}},
         )
-        assert result.success, result.get_step_failure_events()[0].event_specific_data
+        assert result.success, step_failures(result)
 
         failing_result = dg.execute_job(
             job=dg.reconstructable(my_failing_job),
@@ -224,7 +232,7 @@ def test_kuberay_executor_on_existing_cluster_in_kubernetes(
     """Steps submitted to one `RayCluster` with `clusterSelector` pass outputs through `RayIOManager`."""
     with dg.instance_for_test(overrides={"storage": postgres_storage}) as instance:
         result = execute_in_kubernetes(instance, job_passing_outputs, kuberay_launch_config_on_existing_cluster)
-        assert result.success, result.get_step_failure_events()[0].event_specific_data
+        assert result.success, step_failures(result)
 
     ray_jobs = ray_jobs_for_run(rayjob_client, result.run_id)
     assert {ray_job["metadata"]["labels"]["dagster/step-key"] for ray_job in ray_jobs} == {"produce", "consume"}
@@ -249,7 +257,7 @@ def test_kuberay_executor_retries_in_kubernetes(
     """A retried step gets a new `RayJob`, instead of colliding with the first attempt's."""
     with dg.instance_for_test(overrides={"storage": postgres_storage}) as instance:
         result = execute_in_kubernetes(instance, job_with_retry, kuberay_launch_config_on_existing_cluster)
-        assert result.success, result.get_step_failure_events()[0].event_specific_data
+        assert result.success, step_failures(result)
 
     names = sorted(ray_job["metadata"]["name"] for ray_job in ray_jobs_for_run(rayjob_client, result.run_id))
     assert len(names) == 2, names

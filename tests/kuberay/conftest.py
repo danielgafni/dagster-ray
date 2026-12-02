@@ -406,8 +406,11 @@ def kuberay_launch_config_on_existing_cluster(
     KubeRay creates no `RayCluster` for these `RayJob`s, so they start in seconds.
     """
     config = copy.deepcopy(kuberay_launch_config)
-    config["ray_job"]["spec"]["ray_cluster_spec"] = None
-    config["ray_job"]["spec"]["cluster_selector"] = {"ray.io/cluster": PERSISTENT_RAY_CLUSTER_NAME}
+    spec = config["ray_job"]["spec"]
+    spec["ray_cluster_spec"] = None
+    spec["cluster_selector"] = {"ray.io/cluster": PERSISTENT_RAY_CLUSTER_NAME}
+    # these RayJobs start in seconds, so a stuck one fails the test early instead of running into the CI timeout
+    spec["active_deadline_seconds"] = 180
     return config
 
 
