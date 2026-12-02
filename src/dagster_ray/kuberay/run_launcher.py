@@ -36,7 +36,7 @@ def get_ray_job_name(run_id: str, resume_attempt_number: int | None = None) -> s
 class KubeRayRunLauncher(RunLauncher, ConfigurableClass):
     """Launches each Dagster run in its own KubeRay `RayJob`.
 
-    The `RayJob` runs the run worker as its entrypoint. By default, KubeRay creates a `RayCluster` for every run and deletes it when the run finishes. Set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null` to submit runs to an existing `RayCluster` instead.
+    The `RayJob` runs the run worker as its entrypoint. By default, KubeRay creates a `RayCluster` for every run and deletes it when the run finishes. Set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null` to submit runs to an existing `RayCluster` instead. This requires KubeRay 1.5.0 or later: older versions never submit the `RayJob`, and the run waits until `activeDeadlineSeconds` runs out.
 
     Configuration is documented in [`KubeRayLaunchConfig`][dagster_ray.kuberay.configs.KubeRayLaunchConfig] and goes under the `kuberay` key. Individual runs can override it with the `dagster-ray/config` run tag.
 

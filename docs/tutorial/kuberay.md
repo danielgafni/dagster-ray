@@ -395,6 +395,10 @@ When materializing the asset, `PipesKubeRayJobClient` will submit the script as 
 
 By default, KubeRay creates a `RayCluster` for each step and deletes it when the step finishes. To run steps on an existing `RayCluster`, set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null`.
 
+!!! warning
+
+    Running on an existing `RayCluster` requires KubeRay 1.5.0 or later. Older versions never submit the `RayJob`, so the step waits until `activeDeadlineSeconds` runs out.
+
 Before you use the executor, make sure that your deployment meets these requirements:
 
 - The image has `dagster-ray[kuberay]` and `ray[default]` installed. The image defaults to the `dagster/image` run tag, then to the code location image.
@@ -442,6 +446,10 @@ KubeRay keeps a `RayJob` after it finishes. To delete finished `RayJob`s, config
 [`KubeRayRunLauncher`](../api/kuberay.md#dagster_ray.kuberay.KubeRayRunLauncher) runs each Dagster run in its own `RayJob`. The run worker is the entrypoint of the `RayJob`. The run launcher is the KubeRay version of `K8sRunLauncher` from `dagster-k8s`.
 
 By default, KubeRay creates a `RayCluster` for each run and deletes it when the run finishes. To run on an existing `RayCluster`, set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null`.
+
+!!! warning
+
+    Running on an existing `RayCluster` requires KubeRay 1.5.0 or later. Older versions never submit the `RayJob`, so the run waits until `activeDeadlineSeconds` runs out.
 
 Before you use the run launcher, make sure that your deployment meets these requirements:
 
