@@ -703,10 +703,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#executor-and-run-launcher" class="md-nav__link">
+  <a href="#kuberay_executor" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Executor and Run Launcher
+        kuberay_executor
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kuberayrunlauncher" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KubeRayRunLauncher
       </span>
     </span>
   </a>
@@ -1207,10 +1218,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#executor-and-run-launcher" class="md-nav__link">
+  <a href="#kuberay_executor" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Executor and Run Launcher
+        kuberay_executor
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kuberayrunlauncher" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KubeRayRunLauncher
       </span>
     </span>
   </a>
@@ -1638,15 +1660,15 @@ The lock is considered expired once <code>ttl_seconds</code> has passed since it
 <li><img alt="💡" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> <code>dagster-pipes</code> has to be installed in the remote environment!</li>
 </ol>
 <p>When materializing the asset, <code>PipesKubeRayJobClient</code> will submit the script as a <code>RayJob</code> custom resource, monitor its status, and stream back logs and Dagster metadata.</p>
-<h2 id="executor-and-run-launcher">Executor and Run Launcher<a class="headerlink" href="#executor-and-run-launcher" title="Permanent link">&para;</a></h2>
-<p><a href="../../api/kuberay/#dagster_ray.kuberay.kuberay_executor"><code>kuberay_executor</code></a> runs each Dagster step in its own <code>RayJob</code>. <a href="../../api/kuberay/#dagster_ray.kuberay.KubeRayRunLauncher"><code>KubeRayRunLauncher</code></a> does the same for whole runs. They are the KubeRay counterparts of <code>dagster-k8s</code>'s <code>k8s_job_executor</code> and <code>K8sRunLauncher</code>: the step or run worker is the <code>RayJob</code> entrypoint, so the code runs as a Ray job driver and can use the cluster directly.</p>
-<p>By default, KubeRay creates a <code>RayCluster</code> for every <code>RayJob</code> and deletes it once the job finishes. To submit to an existing <code>RayCluster</code> instead, set <code>ray_job.spec.cluster_selector</code> and <code>ray_job.spec.ray_cluster_spec: null</code>.</p>
-<p>Requirements:</p>
+<h2 id="kuberay_executor">kuberay_executor<a class="headerlink" href="#kuberay_executor" title="Permanent link">&para;</a></h2>
+<p><a href="../../api/kuberay/#dagster_ray.kuberay.kuberay_executor"><code>kuberay_executor</code></a> runs each Dagster step in its own <code>RayJob</code>. The step is the entrypoint of the <code>RayJob</code>, so the step runs as the Ray job driver and can use the cluster directly. The executor is the KubeRay version of <code>k8s_job_executor</code> from <code>dagster-k8s</code>.</p>
+<p>By default, KubeRay creates a <code>RayCluster</code> for each step and deletes it when the step finishes. To run steps on an existing <code>RayCluster</code>, set <code>ray_job.spec.cluster_selector</code> and <code>ray_job.spec.ray_cluster_spec: null</code>.</p>
+<p>Before you use the executor, make sure that your deployment meets these requirements:</p>
 <ul>
-<li>the image has <code>dagster-ray[kuberay]</code> and <code>ray[default]</code> installed. It defaults to the <code>dagster/image</code> run tag, then to the code location image</li>
-<li>the Dagster instance uses remote storage (e.g. Postgres) that the Ray pods can reach</li>
-<li>steps don't exchange outputs through the local filesystem: use an IO manager backed by shared storage</li>
-<li>the process that launches steps or runs can create, get and delete <code>rayjobs.ray.io</code></li>
+<li>The image has <code>dagster-ray[kuberay]</code> and <code>ray[default]</code> installed. The image defaults to the <code>dagster/image</code> run tag, then to the code location image.</li>
+<li>The Dagster instance uses storage that the Ray pods can reach, such as Postgres.</li>
+<li>The IO manager uses shared storage. Each step runs in a different pod, so steps can't pass outputs through the local filesystem.</li>
+<li>The process that launches steps can create, get, and delete <code>rayjobs.ray.io</code>.</li>
 </ul>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dagster</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dg</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">dagster_ray.kuberay</span><span class="w"> </span><span class="kn">import</span> <span class="n">kuberay_executor</span>
@@ -1675,10 +1697,21 @@ The lock is considered expired once <code>ttl_seconds</code> has passed since it
 </span><span id="__span-11-25"><a id="__codelineno-11-25" name="__codelineno-11-25" href="#__codelineno-11-25"></a><span class="n">defs</span> <span class="o">=</span> <span class="n">dg</span><span class="o">.</span><span class="n">Definitions</span><span class="p">(</span><span class="n">assets</span><span class="o">=</span><span class="p">[</span><span class="n">my_asset</span><span class="p">],</span> <span class="n">executor</span><span class="o">=</span><span class="n">executor</span><span class="p">)</span>
 </span></code></pre></div>
 <ol>
-<li><img alt="💡" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> Passed to the Dagster process through the Ray job's <code>runtime_env</code>. <code>KEY</code> alone takes the value from the process launching the step.</li>
-<li><img alt="💡" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> Deep-merged into the executor config for this step. Nested dictionaries are merged, lists and other values are replaced.</li>
+<li><img alt="💡" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> The executor sets <code>DAGSTER_PG_PASSWORD</code> for the step through the <code>runtime_env</code> of the Ray job. A name without a value takes its value from the process that launches the step.</li>
+<li><img alt="💡" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> The tag is deep-merged into the executor config for this step. Nested dictionaries are merged. Lists and other values are replaced.</li>
 </ol>
-<p><code>KubeRayRunLauncher</code> takes the same configuration in <code>dagster.yaml</code>, and individual runs override it with the <code>dagster-ray/config</code> run tag:</p>
+<p>For all options, see <a href="../../api/kuberay/#dagster_ray.kuberay.configs.KubeRayLaunchConfig"><code>KubeRayLaunchConfig</code></a>. The executor rejects <code>memory</code>, because the <code>RayJob</code> CRD has no field to reserve entrypoint memory.</p>
+<p>KubeRay keeps a <code>RayJob</code> after it finishes. To delete finished <code>RayJob</code>s, configure a <a href="#deletion-strategy">deletion strategy</a>.</p>
+<h2 id="kuberayrunlauncher">KubeRayRunLauncher<a class="headerlink" href="#kuberayrunlauncher" title="Permanent link">&para;</a></h2>
+<p><a href="../../api/kuberay/#dagster_ray.kuberay.KubeRayRunLauncher"><code>KubeRayRunLauncher</code></a> runs each Dagster run in its own <code>RayJob</code>. The run worker is the entrypoint of the <code>RayJob</code>. The run launcher is the KubeRay version of <code>K8sRunLauncher</code> from <code>dagster-k8s</code>.</p>
+<p>By default, KubeRay creates a <code>RayCluster</code> for each run and deletes it when the run finishes. To run on an existing <code>RayCluster</code>, set <code>ray_job.spec.cluster_selector</code> and <code>ray_job.spec.ray_cluster_spec: null</code>.</p>
+<p>Before you use the run launcher, make sure that your deployment meets these requirements:</p>
+<ul>
+<li>The image has <code>dagster-ray[kuberay]</code> and <code>ray[default]</code> installed. The image defaults to the <code>dagster/image</code> run tag, then to the code location image.</li>
+<li>The Dagster instance uses storage that the Ray pods can reach, such as Postgres.</li>
+<li>The process that launches runs can create, get, and delete <code>rayjobs.ray.io</code>.</li>
+</ul>
+<p>Configure the run launcher in <code>dagster.yaml</code>:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nt">run_launcher</span><span class="p">:</span>
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">module</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">dagster_ray.kuberay</span>
 </span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KubeRayRunLauncher</span>
@@ -1690,16 +1723,25 @@ The lock is considered expired once <code>ttl_seconds</code> has passed since it
 </span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="w">      </span><span class="nt">env_vars</span><span class="p">:</span>
 </span><span id="__span-12-10"><a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a><span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">DAGSTER_PG_PASSWORD</span>
 </span></code></pre></div>
-<p>See <a href="../../api/kuberay/#dagster_ray.kuberay.configs.KubeRayLaunchConfig"><code>KubeRayLaunchConfig</code></a> for all options. <code>memory</code> is rejected: the <code>RayJob</code> CRD has no field to reserve entrypoint memory.</p>
-<p>KubeRay keeps finished <code>RayJob</code> objects. Configure a <a href="#deletion-strategy">Deletion Strategy</a> to delete them.</p>
-<h2 id="custom-host-resolution">Custom Host Resolution<a class="headerlink" href="#custom-host-resolution" title="Permanent link">&para;</a></h2>
-<p>By default, KubeRay resources resolve the Ray head address as an in-cluster FQDN (<code>&lt;service&gt;.&lt;namespace&gt;.svc.cluster.local</code>). Override the <a class="autorefs autorefs-internal" title="&lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;resolve_hostname&lt;/span&gt;" href="../../api/kuberay/#dagster_ray.kuberay.resources.base.BaseKubeRayResource.resolve_hostname"><code>resolve_hostname</code></a> method to customize this, for example when connecting across clusters or through a custom DNS:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">dagster_ray.kuberay</span><span class="w"> </span><span class="kn">import</span> <span class="n">KubeRayInteractiveJob</span>
+<p>To override the configuration for the runs of one job, set the <code>dagster-ray/config</code> tag on the job:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">dagster</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">dg</span>
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>
 </span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>
-</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="k">class</span><span class="w"> </span><span class="nc">MyKubeRayInteractiveJob</span><span class="p">(</span><span class="n">KubeRayInteractiveJob</span><span class="p">):</span>
-</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">resolve_hostname</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">service_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">namespace</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-</span><span id="__span-13-6"><a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>        <span class="k">return</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">service_name</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">namespace</span><span class="si">}</span><span class="s2">.company.com&quot;</span>
+</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="nd">@dg</span><span class="o">.</span><span class="n">job</span><span class="p">(</span><span class="n">tags</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;dagster-ray/config&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;num_cpus&quot;</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">&quot;runtime_env&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;pip&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;torch&quot;</span><span class="p">]}}})</span>
+</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">my_job</span><span class="p">():</span> <span class="o">...</span>
+</span></code></pre></div>
+<p>The tag is deep-merged into the run launcher config, the same way as for <a href="#kuberay_executor"><code>kuberay_executor</code></a>.</p>
+<p>To also run each step in its own <code>RayJob</code>, use <code>kuberay_executor</code> in the job. The run worker then creates the <code>RayJob</code>s for the steps, so the service account of its pod needs permission to create, get, and delete <code>rayjobs.ray.io</code>. The run worker runs on the head node, so set the service account in <code>ray_job.spec.ray_cluster_spec.head_group_spec.template.spec.serviceAccountName</code>.</p>
+<p>For all options, see <a href="../../api/kuberay/#dagster_ray.kuberay.configs.KubeRayLaunchConfig"><code>KubeRayLaunchConfig</code></a>. The run launcher rejects <code>memory</code>, because the <code>RayJob</code> CRD has no field to reserve entrypoint memory.</p>
+<p>KubeRay keeps a <code>RayJob</code> after it finishes. To delete finished <code>RayJob</code>s, configure a <a href="#deletion-strategy">deletion strategy</a>.</p>
+<h2 id="custom-host-resolution">Custom Host Resolution<a class="headerlink" href="#custom-host-resolution" title="Permanent link">&para;</a></h2>
+<p>By default, KubeRay resources resolve the Ray head address as an in-cluster FQDN (<code>&lt;service&gt;.&lt;namespace&gt;.svc.cluster.local</code>). Override the <a class="autorefs autorefs-internal" title="&lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;resolve_hostname&lt;/span&gt;" href="../../api/kuberay/#dagster_ray.kuberay.resources.base.BaseKubeRayResource.resolve_hostname"><code>resolve_hostname</code></a> method to customize this, for example when connecting across clusters or through a custom DNS:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">dagster_ray.kuberay</span><span class="w"> </span><span class="kn">import</span> <span class="n">KubeRayInteractiveJob</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>
+</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>
+</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="k">class</span><span class="w"> </span><span class="nc">MyKubeRayInteractiveJob</span><span class="p">(</span><span class="n">KubeRayInteractiveJob</span><span class="p">):</span>
+</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">resolve_hostname</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">service_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">namespace</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>        <span class="k">return</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">service_name</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">namespace</span><span class="si">}</span><span class="s2">.company.com&quot;</span>
 </span></code></pre></div>
 <h2 id="extra-spec-fields">Extra Spec Fields<a class="headerlink" href="#extra-spec-fields" title="Permanent link">&para;</a></h2>
 <p><code>RayJobSpec</code> and <code>RayClusterSpec</code> aim to declare every field their <code>CRD</code>s support as a typed field.</p>
