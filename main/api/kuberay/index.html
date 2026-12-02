@@ -8651,7 +8651,7 @@
 
 
         <p>Launches each Dagster run in its own KubeRay <code>RayJob</code>.</p>
-<p>The <code>RayJob</code> runs the run worker as its entrypoint. By default, KubeRay creates a <code>RayCluster</code> for every run and deletes it when the run finishes. Set <code>ray_job.spec.cluster_selector</code> and <code>ray_job.spec.ray_cluster_spec: null</code> to submit runs to an existing <code>RayCluster</code> instead.</p>
+<p>The <code>RayJob</code> runs the run worker as its entrypoint. By default, KubeRay creates a <code>RayCluster</code> for every run and deletes it when the run finishes. Set <code>ray_job.spec.cluster_selector</code> and <code>ray_job.spec.ray_cluster_spec: null</code> to submit runs to an existing <code>RayCluster</code> instead. This requires KubeRay 1.5.0 or later: older versions never submit the <code>RayJob</code>, and the run waits until <code>activeDeadlineSeconds</code> runs out.</p>
 <p>Configuration is documented in <a class="autorefs autorefs-internal" title="&lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;dagster_ray.kuberay.configs.KubeRayLaunchConfig&lt;/span&gt;
 
 
@@ -8765,7 +8765,7 @@
     <div class="doc doc-contents first">
 
         <p>Executes each step in its own KubeRay <code>RayJob</code>.</p>
-<p>The <code>RayJob</code> runs the step as its entrypoint. By default, KubeRay creates a <code>RayCluster</code> for every step and deletes it when the step finishes. Set <code>ray_job.spec.cluster_selector</code> and <code>ray_job.spec.ray_cluster_spec: null</code> to submit steps to an existing <code>RayCluster</code> instead.</p>
+<p>The <code>RayJob</code> runs the step as its entrypoint. By default, KubeRay creates a <code>RayCluster</code> for every step and deletes it when the step finishes. Set <code>ray_job.spec.cluster_selector</code> and <code>ray_job.spec.ray_cluster_spec: null</code> to submit steps to an existing <code>RayCluster</code> instead. This requires KubeRay 1.5.0 or later: older versions never submit the <code>RayJob</code>, and the step waits until <code>activeDeadlineSeconds</code> runs out.</p>
 <p>Configuration is documented in <a class="autorefs autorefs-internal" title="&lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;dagster_ray.kuberay.configs.KubeRayLaunchConfig&lt;/span&gt;
 
 
@@ -8902,7 +8902,7 @@
 </span><span id="__span-0-39"><a id="__codelineno-0-39" name="__codelineno-0-39"></a><span class="k">def</span><span class="w"> </span><span class="nf">kuberay_executor</span><span class="p">(</span><span class="n">init_context</span><span class="p">:</span> <span class="n">InitExecutorContext</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Executor</span><span class="p">:</span>
 </span><span id="__span-0-40"><a id="__codelineno-0-40" name="__codelineno-0-40"></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Executes each step in its own KubeRay `RayJob`.</span>
 </span><span id="__span-0-41"><a id="__codelineno-0-41" name="__codelineno-0-41"></a>
-</span><span id="__span-0-42"><a id="__codelineno-0-42" name="__codelineno-0-42"></a><span class="sd">    The `RayJob` runs the step as its entrypoint. By default, KubeRay creates a `RayCluster` for every step and deletes it when the step finishes. Set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null` to submit steps to an existing `RayCluster` instead.</span>
+</span><span id="__span-0-42"><a id="__codelineno-0-42" name="__codelineno-0-42"></a><span class="sd">    The `RayJob` runs the step as its entrypoint. By default, KubeRay creates a `RayCluster` for every step and deletes it when the step finishes. Set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null` to submit steps to an existing `RayCluster` instead. This requires KubeRay 1.5.0 or later: older versions never submit the `RayJob`, and the step waits until `activeDeadlineSeconds` runs out.</span>
 </span><span id="__span-0-43"><a id="__codelineno-0-43" name="__codelineno-0-43"></a>
 </span><span id="__span-0-44"><a id="__codelineno-0-44" name="__codelineno-0-44"></a><span class="sd">    Configuration is documented in [`KubeRayLaunchConfig`][dagster_ray.kuberay.configs.KubeRayLaunchConfig] and goes under the `kuberay` key. Individual steps can override it with the `dagster-ray/config` op tag.</span>
 </span><span id="__span-0-45"><a id="__codelineno-0-45" name="__codelineno-0-45"></a>

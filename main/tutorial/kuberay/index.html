@@ -1663,6 +1663,10 @@ The lock is considered expired once <code>ttl_seconds</code> has passed since it
 <h2 id="kuberay_executor">kuberay_executor<a class="headerlink" href="#kuberay_executor" title="Permanent link">&para;</a></h2>
 <p><a href="../../api/kuberay/#dagster_ray.kuberay.kuberay_executor"><code>kuberay_executor</code></a> runs each Dagster step in its own <code>RayJob</code>. The step is the entrypoint of the <code>RayJob</code>, so the step runs as the Ray job driver and can use the cluster directly. The executor is the KubeRay version of <code>k8s_job_executor</code> from <code>dagster-k8s</code>.</p>
 <p>By default, KubeRay creates a <code>RayCluster</code> for each step and deletes it when the step finishes. To run steps on an existing <code>RayCluster</code>, set <code>ray_job.spec.cluster_selector</code> and <code>ray_job.spec.ray_cluster_spec: null</code>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Running on an existing <code>RayCluster</code> requires KubeRay 1.5.0 or later. Older versions never submit the <code>RayJob</code>, so the step waits until <code>activeDeadlineSeconds</code> runs out.</p>
+</div>
 <p>Before you use the executor, make sure that your deployment meets these requirements:</p>
 <ul>
 <li>The image has <code>dagster-ray[kuberay]</code> and <code>ray[default]</code> installed. The image defaults to the <code>dagster/image</code> run tag, then to the code location image.</li>
@@ -1705,6 +1709,10 @@ The lock is considered expired once <code>ttl_seconds</code> has passed since it
 <h2 id="kuberayrunlauncher">KubeRayRunLauncher<a class="headerlink" href="#kuberayrunlauncher" title="Permanent link">&para;</a></h2>
 <p><a href="../../api/kuberay/#dagster_ray.kuberay.KubeRayRunLauncher"><code>KubeRayRunLauncher</code></a> runs each Dagster run in its own <code>RayJob</code>. The run worker is the entrypoint of the <code>RayJob</code>. The run launcher is the KubeRay version of <code>K8sRunLauncher</code> from <code>dagster-k8s</code>.</p>
 <p>By default, KubeRay creates a <code>RayCluster</code> for each run and deletes it when the run finishes. To run on an existing <code>RayCluster</code>, set <code>ray_job.spec.cluster_selector</code> and <code>ray_job.spec.ray_cluster_spec: null</code>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Running on an existing <code>RayCluster</code> requires KubeRay 1.5.0 or later. Older versions never submit the <code>RayJob</code>, so the run waits until <code>activeDeadlineSeconds</code> runs out.</p>
+</div>
 <p>Before you use the run launcher, make sure that your deployment meets these requirements:</p>
 <ul>
 <li>The image has <code>dagster-ray[kuberay]</code> and <code>ray[default]</code> installed. The image defaults to the <code>dagster/image</code> run tag, then to the code location image.</li>
