@@ -397,14 +397,27 @@ def kuberay_launch_config(dagster_ray_image: str, head_group_spec: dict[str, Any
     }
 
 
+# Before 1.5.0, KubeRay crashes on a `RayJob` with both `clusterSelector` and `metadata` and never submits it.
+# `kuberay_executor` and `KubeRayRunLauncher` always set `metadata`.
+MIN_KUBERAY_VERSION_FOR_CLUSTER_SELECTOR = "1.5.0"
+
+
 @pytest.fixture(scope="session")
 def kuberay_launch_config_on_existing_cluster(
-    kuberay_launch_config: dict[str, Any], k8s_with_raycluster: tuple[dict[str, str], AClusterManager]
+    kuberay_launch_config: dict[str, Any],
+    k8s_with_raycluster: tuple[dict[str, str], AClusterManager],
+    kuberay_version: str,
 ) -> dict[str, Any]:
     """`kuberay_launch_config` that submits to `PERSISTENT_RAY_CLUSTER_NAME` with `clusterSelector`.
 
     KubeRay creates no `RayCluster` for these `RayJob`s, so they start in seconds.
     """
+    if Version(kuberay_version) < Version(MIN_KUBERAY_VERSION_FOR_CLUSTER_SELECTOR):
+        pytest.skip(
+            f"kuberay_executor and KubeRayRunLauncher need KubeRay {MIN_KUBERAY_VERSION_FOR_CLUSTER_SELECTOR}+ "
+            f"to use an existing RayCluster (current: {kuberay_version})"
+        )
+
     config = copy.deepcopy(kuberay_launch_config)
     spec = config["ray_job"]["spec"]
     spec["ray_cluster_spec"] = None
