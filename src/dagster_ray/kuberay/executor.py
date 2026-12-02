@@ -39,7 +39,7 @@ _KUBERAY_EXECUTOR_CONFIG_SCHEMA = merge_dicts(
 def kuberay_executor(init_context: InitExecutorContext) -> Executor:
     """Executes each step in its own KubeRay `RayJob`.
 
-    The `RayJob` runs the step as its entrypoint. By default, KubeRay creates a `RayCluster` for every step and deletes it when the step finishes. Set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null` to submit steps to an existing `RayCluster` instead.
+    The `RayJob` runs the step as its entrypoint. By default, KubeRay creates a `RayCluster` for every step and deletes it when the step finishes. Set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null` to submit steps to an existing `RayCluster` instead. This requires KubeRay 1.5.0 or later: older versions never submit the `RayJob`, and the step waits until `activeDeadlineSeconds` runs out.
 
     Configuration is documented in [`KubeRayLaunchConfig`][dagster_ray.kuberay.configs.KubeRayLaunchConfig] and goes under the `kuberay` key. Individual steps can override it with the `dagster-ray/config` op tag.
 
