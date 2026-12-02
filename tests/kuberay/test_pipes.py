@@ -16,7 +16,7 @@ from dagster_ray import PipesRayJobClient
 from dagster_ray.core.pipes import SubmitJobParams
 from dagster_ray.kuberay.client import RayJobClient
 from dagster_ray.kuberay.pipes import PipesKubeRayJobClient
-from tests.kuberay.utils import HEAD_READINESS_PROBE, NAMESPACE, RAY_POD_RESOURCES, RAY_START_PARAMS
+from tests.kuberay.utils import HEAD_READINESS_PROBE, NAMESPACE, RAY_POD_RESOURCES, RAY_START_PARAMS, TEST_RAY_RESOURCE
 
 ENTRYPOINT = "python /src/tests/scripts/remote_job.py"
 
@@ -98,6 +98,7 @@ SUBMIT_JOB_PARAMS: SubmitJobParams = {
     "entrypoint": ENTRYPOINT,
     "runtime_env": {"env_vars": {"FOO": "1E-5"}},
     "entrypoint_num_cpus": 0.1,
+    "entrypoint_resources": {TEST_RAY_RESOURCE: 1},
 }
 
 
@@ -381,13 +382,11 @@ BASE_RAY_JOB: dict = {
                 "entrypoint": "python new.py",
                 "entrypoint_num_cpus": 2.0,
                 "entrypoint_num_gpus": 1.0,
-                "entrypoint_memory": 4_000_000_000,
             },
             {
                 "entrypoint": "python new.py",
                 "entrypointNumCpus": 2.0,
                 "entrypointNumGpus": 1.0,
-                "entrypointMemory": 4_000_000_000,
             },
             id="numeric_fields",
         ),
@@ -398,7 +397,8 @@ BASE_RAY_JOB: dict = {
             },
             {
                 "entrypoint": "python new.py",
-                "entrypointResources": '"{\\"Custom1\\": 1, \\"Custom2\\": 5}"',
+                # a plain JSON object: KubeRay quotes it for the submitter shell itself, and parses it in HTTPMode
+                "entrypointResources": '{"Custom1": 1, "Custom2": 5}',
             },
             id="custom_resources",
         ),
@@ -430,3 +430,11 @@ def test_merge_submit_params_into_ray_job(
 
     assert result["metadata"] == BASE_RAY_JOB["metadata"]
     assert result is not BASE_RAY_JOB
+
+
+def test_entrypoint_memory_is_rejected() -> None:
+    """The `RayJob` CRD has no `entrypointMemory` field, so Kubernetes would drop it without an error."""
+    from dagster_ray.kuberay.pipes import _merge_submit_params_into_ray_job
+
+    with pytest.raises(ValueError, match="entrypointMemory"):
+        _merge_submit_params_into_ray_job(BASE_RAY_JOB, {"entrypoint": "python new.py", "entrypoint_memory": 1024})

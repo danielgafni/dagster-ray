@@ -43,6 +43,22 @@ These resources initialize Ray client connection with a remote cluster.
 
 ---
 
+## Run Launcher
+
+::: dagster_ray.kuberay.KubeRayRunLauncher
+    options:
+      members: false
+
+---
+
+## Executor
+
+::: dagster_ray.kuberay.kuberay_executor
+    options:
+      members: null
+
+---
+
 ## Pipes
 
 ::: dagster_ray.kuberay.PipesKubeRayJobClient
@@ -63,6 +79,26 @@ These resources initialize Ray client connection with a remote cluster.
         - "spec"
         - "to_k8s"
 
+::: dagster_ray.kuberay.configs.KubeRayLaunchConfig
+    options:
+      inherited_members: true
+      members:
+        - "ray_job"
+        - "image"
+        - "env_vars"
+        - "runtime_env"
+        - "num_cpus"
+        - "num_gpus"
+        - "resources"
+        - "kube_context"
+        - "kube_config"
+
+::: dagster_ray.kuberay.configs.RayJobLaunchConfig
+    options:
+      members:
+        - "with_tag_overrides"
+        - "build_ray_job"
+
 ::: dagster_ray.kuberay.configs.RayJobSpec
     options:
       members:
@@ -71,7 +107,6 @@ These resources initialize Ray client connection with a remote cluster.
         - "ray_cluster_spec"
         - "entrypoint_num_cpus"
         - "entrypoint_num_gpus"
-        - "entrypoint_memory"
         - "entrypoint_resources"
         - "pre_running_deadline_seconds"
         - "to_k8s"

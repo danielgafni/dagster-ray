@@ -7,7 +7,8 @@ from pydantic import Field
 
 from dagster_ray._base.constants import DEFAULT_DEPLOYMENT_NAME
 from dagster_ray._base.resources import RayResource
-from dagster_ray.kuberay.utils import get_k8s_object_name, k8s_service_fqdn
+from dagster_ray._base.utils import get_k8s_object_name
+from dagster_ray.kuberay.utils import k8s_service_fqdn
 from dagster_ray.types import AnyDagsterContext
 
 

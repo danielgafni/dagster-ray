@@ -70,8 +70,9 @@ type ModuleTypes {
         )
         .withFunction(
           function("run_kuberay", typeDef.withOptional(true).withKind(TypeDefKind.VOID_KIND))
-            .withDescription("Run the KubeRay tests, then the `kuberay_auth` tests.\n\nWithout `kubeconfig`, starts a cluster for this job. With it, uses that cluster,\nwhich must come from `kuberay` (`TEST_KUBE_CONTEXT` context) and pull from the registry service.")
+            .withDescription("Run the KubeRay tests, then the `kuberay_auth` tests.\n\nWithout `kubeconfig`, starts a cluster for this job. With it, uses that cluster,\nwhich must come from `kuberay` (`TEST_KUBE_CONTEXT` context) and pull from the registry service.\nWith `pytest_args`, runs `pytest -v <pytest_args> tests/kuberay` once instead, e.g. `-k,in_kubernetes`.")
             .withArg("kubeconfig", typeDef.withOptional(true).withObject("File").withOptional(true), defaultValue: ("null" :: Dagger.JSON!))
+            .withArg("pytest_args", typeDef.withOptional(true).withListOf(typeDef.withKind(TypeDefKind.STRING_KIND)).withOptional(true), defaultValue: ("null" :: Dagger.JSON!))
         ),
       typeDef.withObject("DagsterRayDev")
         .withFunction(

@@ -176,3 +176,35 @@ def test_ray_executor_local_user_provided_runtime_env(local_ray_address: str, da
         },
     )
     assert result.success, result.get_step_failure_events()[0].event_specific_data
+
+
+@dg.op(tags={"dagster-ray/config": {"runtime_env": {"env_vars": {"FROM_TAG": "tag"}}}})
+def op_with_tag_overrides():
+    import os
+
+    # the tag's runtime_env is merged into the executor's
+    assert os.environ["FROM_EXECUTOR"] == "executor"
+    assert os.environ["FROM_TAG"] == "tag"
+
+
+@dg.job(executor_def=ray_executor)
+def job_with_tag_overrides():
+    op_with_tag_overrides()
+
+
+def test_ray_executor_tag_overrides(local_ray_address: str, dagster_instance: dg.DagsterInstance):
+    result = dg.execute_job(
+        job=dg.reconstructable(job_with_tag_overrides),
+        instance=dagster_instance,
+        run_config={
+            "execution": {
+                "config": {
+                    "ray": {
+                        "address": local_ray_address,
+                        "runtime_env": {"env_vars": {"FROM_EXECUTOR": "executor"}},
+                    },
+                }
+            }
+        },
+    )
+    assert result.success, result.get_step_failure_events()[0].event_specific_data

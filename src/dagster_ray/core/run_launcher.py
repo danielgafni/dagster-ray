@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import functools
 import logging
 import sys
@@ -36,12 +37,18 @@ class RayLauncherConfig(RayExecutionConfig, RayJobSubmissionClientConfig):
         description="A list of environment variables to inject into the Job. Each can be of the form KEY=VALUE or just KEY (in which case the value will be pulled from the current process).",
     )
 
+    @classmethod
+    def tag_override_fields(cls) -> frozenset[str]:
+        return super().tag_override_fields() | {"env_vars"}
+
 
 class RayRunLauncher(RunLauncher, ConfigurableClass):
     """RunLauncher that submits Dagster runs as isolated Ray jobs to a Ray cluster.
 
     Configuration can be provided via `dagster.yaml` and individual runs can override
-    settings using the `dagster-ray/config` tag.
+    `env_vars`, `runtime_env`, `num_cpus`, `num_gpus`, `memory` and `resources` using the `dagster-ray/config` tag.
+    The tag is deep-merged into the launcher config and takes precedence: nested dictionaries are merged, lists and
+    other values are replaced. Other keys in the tag are ignored.
 
     Example:
         Configure via `dagster.yaml`
@@ -176,23 +183,22 @@ class RayRunLauncher(RunLauncher, ConfigurableClass):
         if remote_job_origin:
             labels["dagster/code-location"] = remote_job_origin.repository_origin.code_location_origin.location_name
 
-        cfg_from_tags = RayLauncherConfig.from_tags(run.tags)
+        config = RayLauncherConfig(
+            env_vars=self.env_vars,
+            runtime_env=self.runtime_env,
+            num_cpus=self.num_cpus,
+            num_gpus=self.num_gpus,
+            memory=self.memory,
+            resources=self.resources,
+        ).with_tag_overrides(run.tags)
 
-        env_vars = cfg_from_tags.env_vars or self.env_vars or []
         # note! ray modifies the user-provided runtime_env, so we copy it
-        runtime_env = (cfg_from_tags.runtime_env or self.runtime_env or {}).copy()
-        num_cpus = cfg_from_tags.num_cpus or self.num_cpus
-        num_gpus = cfg_from_tags.num_gpus or self.num_gpus
-        memory = cfg_from_tags.memory or self.memory
-        resources = cfg_from_tags.resources or self.resources
-
-        runtime_env["env_vars"] = runtime_env.get("env_vars", {})
-        runtime_env["env_vars"].update(resolve_env_vars_list(env_vars))
-        runtime_env["env_vars"].update(
-            {
-                "DAGSTER_RUN_JOB_NAME": job_origin.job_name,
-            }
-        )
+        runtime_env = copy.deepcopy(config.runtime_env or {})
+        runtime_env["env_vars"] = {
+            **runtime_env.get("env_vars", {}),
+            **resolve_env_vars_list(config.env_vars),
+            "DAGSTER_RUN_JOB_NAME": job_origin.job_name,
+        }
 
         self._instance.report_engine_event(
             "Creating Ray run job",
@@ -210,10 +216,10 @@ class RayRunLauncher(RunLauncher, ConfigurableClass):
             submission_id=submission_id,
             entrypoint=entrypoint,
             runtime_env=runtime_env,
-            entrypoint_num_cpus=num_cpus,
-            entrypoint_num_gpus=num_gpus,
-            entrypoint_memory=memory,
-            entrypoint_resources=resources,
+            entrypoint_num_cpus=config.num_cpus,
+            entrypoint_num_gpus=config.num_gpus,
+            entrypoint_memory=config.memory,
+            entrypoint_resources=config.resources,
             metadata=labels,
         )
 

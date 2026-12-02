@@ -43,10 +43,8 @@ def test_env_vars_injection():
         },
     )
     interactive_rayjob._name = "test-rayjob"
-    context = dg.build_init_resource_context()
 
     k8s_manifest = interactive_rayjob.ray_job.to_k8s(
-        context,
         image="test-image",
         env_vars=interactive_rayjob.get_env_vars_to_inject(),
     )
@@ -70,10 +68,8 @@ def test_env_vars_with_debug_flags():
         enable_actor_task_logging=True,
     )
     interactive_rayjob._name = "test-rayjob"
-    context = dg.build_init_resource_context()
 
     k8s_manifest = interactive_rayjob.ray_job.to_k8s(
-        context,
         image="test-image",
         env_vars=interactive_rayjob.get_env_vars_to_inject(),
     )

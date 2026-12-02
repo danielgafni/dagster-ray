@@ -235,7 +235,6 @@ class KubeRayCluster(BaseKubeRayResource):
             namespace=self.namespace,
         ):
             k8s_manifest = self.ray_cluster.to_k8s(
-                context,
                 image=self.get_image(context),
                 labels=labels,
                 annotations=annotations,

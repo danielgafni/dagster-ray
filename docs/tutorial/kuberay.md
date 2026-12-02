@@ -372,7 +372,6 @@ def distributed_computation(
                 "pip": ["dagster-pipes", "torch"],  # (1)!
             },
             "entrypoint_num_cpus": 1.0,
-            "entrypoint_memory": 2 * 1024 * 1024 * 1024,  # 2GB
         },
         extras={
             "num_partitions": config.num_partitions,
@@ -389,6 +388,69 @@ definitions = dg.Definitions(
 1. :bulb: `dagster-pipes` has to be installed in the remote environment!
 
 When materializing the asset, `PipesKubeRayJobClient` will submit the script as a `RayJob` custom resource, monitor its status, and stream back logs and Dagster metadata.
+
+## Executor and Run Launcher
+
+[`kuberay_executor`](../api/kuberay.md#dagster_ray.kuberay.kuberay_executor) runs each Dagster step in its own `RayJob`. [`KubeRayRunLauncher`](../api/kuberay.md#dagster_ray.kuberay.KubeRayRunLauncher) does the same for whole runs. They are the KubeRay counterparts of `dagster-k8s`'s `k8s_job_executor` and `K8sRunLauncher`: the step or run worker is the `RayJob` entrypoint, so the code runs as a Ray job driver and can use the cluster directly.
+
+By default, KubeRay creates a `RayCluster` for every `RayJob` and deletes it once the job finishes. To submit to an existing `RayCluster` instead, set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null`.
+
+Requirements:
+
+- the image has `dagster-ray[kuberay]` and `ray[default]` installed. It defaults to the `dagster/image` run tag, then to the code location image
+- the Dagster instance uses remote storage (e.g. Postgres) that the Ray pods can reach
+- steps don't exchange outputs through the local filesystem: use an IO manager backed by shared storage
+- the process that launches steps or runs can create, get and delete `rayjobs.ray.io`
+
+```python
+import dagster as dg
+from dagster_ray.kuberay import kuberay_executor
+
+executor = kuberay_executor.configured(
+    {
+        "kuberay": {
+            "ray_job": {"metadata": {"namespace": "ray"}},
+            "env_vars": ["DAGSTER_PG_PASSWORD"],  # (1)!
+        }
+    }
+)
+
+
+@dg.asset(
+    op_tags={
+        "dagster-ray/config": {  # (2)!
+            "num_gpus": 1,
+            "ray_job": {"spec": {"active_deadline_seconds": 3600}},
+        }
+    }
+)
+def my_asset(): ...
+
+
+defs = dg.Definitions(assets=[my_asset], executor=executor)
+```
+
+1. :bulb: Passed to the Dagster process through the Ray job's `runtime_env`. `KEY` alone takes the value from the process launching the step.
+2. :bulb: Deep-merged into the executor config for this step. Nested dictionaries are merged, lists and other values are replaced.
+
+`KubeRayRunLauncher` takes the same configuration in `dagster.yaml`, and individual runs override it with the `dagster-ray/config` run tag:
+
+```yaml
+run_launcher:
+  module: dagster_ray.kuberay
+  class: KubeRayRunLauncher
+  config:
+    kuberay:
+      ray_job:
+        metadata:
+          namespace: ray
+      env_vars:
+        - DAGSTER_PG_PASSWORD
+```
+
+See [`KubeRayLaunchConfig`](../api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig) for all options. `memory` is rejected: the `RayJob` CRD has no field to reserve entrypoint memory.
+
+KubeRay keeps finished `RayJob` objects. Configure a [Deletion Strategy](#deletion-strategy) to delete them.
 
 ## Custom Host Resolution
 

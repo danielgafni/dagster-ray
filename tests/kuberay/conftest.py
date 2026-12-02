@@ -15,7 +15,13 @@ from pytest_kubernetes.providers import AClusterManager
 
 from dagster_ray.kuberay.client import RayClusterClient
 from dagster_ray.kuberay.configs import DEFAULT_HEAD_GROUP_SPEC, DEFAULT_WORKER_GROUP_SPECS, AuthOptions
-from tests.kuberay.utils import HEAD_READINESS_PROBE, NAMESPACE, RAY_POD_RESOURCES, RAY_START_PARAMS
+from tests.kuberay.utils import (
+    HEAD_READINESS_PROBE,
+    NAMESPACE,
+    RAY_POD_RESOURCES,
+    RAY_START_PARAMS,
+    get_random_free_port,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -281,6 +287,114 @@ def k8s_with_raycluster_with_auth(
             name=AUTH_RAY_CLUSTER_NAME,
             namespace=NAMESPACE,
         )
+
+
+POSTGRES_NAME = "dagster-postgres"
+POSTGRES_CREDENTIALS = {"username": "dagster", "password": "dagster", "db_name": "dagster"}
+# set for the Ray jobs, see `kuberay_ray_job_config`
+POSTGRES_IN_CLUSTER_ENV_VARS = [
+    f"DAGSTER_PG_HOST={POSTGRES_NAME}.{NAMESPACE}.svc.cluster.local",
+    "DAGSTER_PG_PORT=5432",
+]
+
+
+@pytest.fixture(scope="session")
+def k8s_with_postgres(k8s_with_kuberay: AClusterManager) -> Iterator[int]:
+    """Postgres for a Dagster instance shared by the tests and the Ray pods. Yields the local port forwarded to it."""
+    labels = {"app": POSTGRES_NAME}
+    k8s_with_kuberay.apply(
+        {
+            "apiVersion": "v1",
+            "kind": "List",
+            "items": [
+                {
+                    "apiVersion": "apps/v1",
+                    "kind": "Deployment",
+                    "metadata": {"name": POSTGRES_NAME, "namespace": NAMESPACE},
+                    "spec": {
+                        "replicas": 1,
+                        "selector": {"matchLabels": labels},
+                        "template": {
+                            "metadata": {"labels": labels},
+                            "spec": {
+                                "containers": [
+                                    {
+                                        "name": "postgres",
+                                        "image": "postgres:17-alpine",
+                                        "env": [
+                                            {"name": "POSTGRES_USER", "value": POSTGRES_CREDENTIALS["username"]},
+                                            {"name": "POSTGRES_PASSWORD", "value": POSTGRES_CREDENTIALS["password"]},
+                                            {"name": "POSTGRES_DB", "value": POSTGRES_CREDENTIALS["db_name"]},
+                                        ],
+                                        "ports": [{"containerPort": 5432}],
+                                        "readinessProbe": {
+                                            "exec": {"command": ["pg_isready", "-U", POSTGRES_CREDENTIALS["username"]]},
+                                            "periodSeconds": 1,
+                                        },
+                                        "resources": {"requests": {"cpu": "100m", "memory": "128Mi"}},
+                                    }
+                                ]
+                            },
+                        },
+                    },
+                },
+                {
+                    "apiVersion": "v1",
+                    "kind": "Service",
+                    "metadata": {"name": POSTGRES_NAME, "namespace": NAMESPACE},
+                    "spec": {"selector": labels, "ports": [{"port": 5432, "targetPort": 5432}]},
+                },
+            ],
+        }
+    )
+    k8s_with_kuberay.wait(f"deployment/{POSTGRES_NAME}", "condition=Available=True", timeout=300, namespace=NAMESPACE)
+
+    local_port = get_random_free_port()
+    with k8s_with_kuberay.port_forwarding(f"svc/{POSTGRES_NAME}", local_port, 5432, namespace=NAMESPACE):
+        yield local_port
+
+
+@pytest.fixture
+def postgres_storage(k8s_with_postgres: int, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Dagster instance `storage` config the Ray pods can reach too.
+
+    The host and port come from env vars, so the same instance ref resolves to the port-forward here
+    and to the in-cluster service in the Ray pods.
+    """
+    monkeypatch.setenv("DAGSTER_PG_HOST", "localhost")
+    monkeypatch.setenv("DAGSTER_PG_PORT", str(k8s_with_postgres))
+    return {
+        "postgres": {
+            "postgres_db": {
+                **POSTGRES_CREDENTIALS,
+                "hostname": {"env": "DAGSTER_PG_HOST"},
+                "port": {"env": "DAGSTER_PG_PORT"},
+            }
+        }
+    }
+
+
+@pytest.fixture(scope="session")
+def kuberay_launch_config(dagster_ray_image: str, head_group_spec: dict[str, Any], ray_version: str) -> dict[str, Any]:
+    """`KubeRayLaunchConfig` for `kuberay_executor` and `KubeRayRunLauncher` tests against the real cluster."""
+    return {
+        "image": dagster_ray_image,
+        "env_vars": POSTGRES_IN_CLUSTER_ENV_VARS,
+        "kube_config": PYTEST_KUBECONFIG,
+        "kube_context": KUBERNETES_CONTEXT,
+        "ray_job": {
+            "metadata": {"namespace": NAMESPACE},
+            "spec": {
+                # fail stuck RayJobs instead of hanging the test
+                "active_deadline_seconds": 600,
+                "ray_cluster_spec": {
+                    "ray_version": ray_version,
+                    "head_group_spec": head_group_spec,
+                    "worker_group_specs": [],
+                },
+            },
+        },
+    }
 
 
 @pytest.fixture(autouse=True)

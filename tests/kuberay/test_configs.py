@@ -31,13 +31,8 @@ RAY_VERSION_WITH_AUTH = "2.54.0"
 RAY_VERSION_WITH_K8S_AUTH = "2.55.0"
 
 
-@pytest.fixture
-def context() -> dg.InitResourceContext:
-    return dg.build_init_resource_context()
-
-
-def to_k8s(spec: RayJobSpec | RayClusterSpec, context: dg.InitResourceContext) -> dict[str, Any]:
-    return spec.to_k8s(context, image=IMAGE)
+def to_k8s(spec: RayJobSpec | RayClusterSpec) -> dict[str, Any]:
+    return spec.to_k8s(image=IMAGE)
 
 
 # `RayClusterSpec` and `RayJobSpec` are PermissiveConfig, so Pydantic accepts undeclared fields.
@@ -45,26 +40,26 @@ def to_k8s(spec: RayJobSpec | RayClusterSpec, context: dg.InitResourceContext) -
 # while the field never reached Kubernetes.
 
 
-def test_rayjob_spec_passes_camel_case_extra_through(context) -> None:
+def test_rayjob_spec_passes_camel_case_extra_through() -> None:
     spec = RayJobSpec(someFutureCrdField=300)  # type: ignore[call-arg]
-    assert to_k8s(spec, context)["someFutureCrdField"] == 300
+    assert to_k8s(spec)["someFutureCrdField"] == 300
 
 
-def test_rayjob_spec_converts_snake_case_extra_to_camel_case(context) -> None:
+def test_rayjob_spec_converts_snake_case_extra_to_camel_case() -> None:
     spec = RayJobSpec(some_future_crd_field=300)  # type: ignore[call-arg]
-    manifest = to_k8s(spec, context)
+    manifest = to_k8s(spec)
     assert manifest["someFutureCrdField"] == 300
     assert "some_future_crd_field" not in manifest
 
 
-def test_raycluster_spec_passes_extra_through(context) -> None:
+def test_raycluster_spec_passes_extra_through() -> None:
     spec = RayClusterSpec(someFutureCrdField="hello")  # type: ignore[call-arg]
-    assert to_k8s(spec, context)["someFutureCrdField"] == "hello"
+    assert to_k8s(spec)["someFutureCrdField"] == "hello"
 
 
-def test_extra_on_nested_ray_cluster_spec_reaches_manifest(context) -> None:
+def test_extra_on_nested_ray_cluster_spec_reaches_manifest() -> None:
     spec = RayJobSpec(ray_cluster_spec=RayClusterSpec(someFutureCrdField="hello"))  # type: ignore[call-arg]
-    assert to_k8s(spec, context)["rayClusterSpec"]["someFutureCrdField"] == "hello"
+    assert to_k8s(spec)["rayClusterSpec"]["someFutureCrdField"] == "hello"
 
 
 def test_extra_from_dagster_run_config_reaches_manifest() -> None:
@@ -78,7 +73,7 @@ def test_extra_from_dagster_run_config_reaches_manifest() -> None:
 
     @dg.op
     def probe_op(res: Res):
-        captured.update(res.ray_job.spec.to_k8s(dg.build_init_resource_context(), image=IMAGE))
+        captured.update(res.ray_job.spec.to_k8s(image=IMAGE))
 
     @dg.job
     def probe_job():
@@ -107,17 +102,17 @@ def test_extra_from_dagster_run_config_reaches_manifest() -> None:
     assert captured["anotherFutureCrdField"] == "hello"
 
 
-def test_extra_colliding_with_declared_field_raises(context) -> None:
+def test_extra_colliding_with_declared_field_raises() -> None:
     """Pydantic doesn't catch this: with no alias generator, `activeDeadlineSeconds` is just a
     different key from `active_deadline_seconds` and is kept alongside the declared field."""
     spec = RayJobSpec(activeDeadlineSeconds=5)  # type: ignore[call-arg]
     assert spec.active_deadline_seconds == 60 * 60 * 24  # declared field keeps its default
 
     with pytest.raises(ValueError, match="collides with the 'activeDeadlineSeconds' key"):
-        to_k8s(spec, context)
+        to_k8s(spec)
 
 
-def test_declared_fields_all_reach_the_manifest(context) -> None:
+def test_declared_fields_all_reach_the_manifest() -> None:
     """Guards the hand-maintained snake_case -> camelCase dict literals in `to_k8s` against a
     field being added to a spec class but forgotten there.
 
@@ -139,7 +134,6 @@ def test_declared_fields_all_reach_the_manifest(context) -> None:
         "submission_mode": "HTTPMode",
         "entrypoint_resources": "sentinel-22",
         "entrypoint_num_cpus": 23.0,
-        "entrypoint_memory": 24.0,
         "entrypoint_num_gpus": 25.0,
         "ttl_seconds_after_finished": 26,
         "shutdown_after_job_finishes": False,
@@ -148,37 +142,44 @@ def test_declared_fields_all_reach_the_manifest(context) -> None:
     # every declared field is covered, so a newly added one fails here until it's listed
     assert set(sentinels) | {"ray_cluster_spec"} == set(RayJobSpec.model_fields)
 
-    manifest = to_k8s(RayJobSpec(ray_cluster_spec=None, **sentinels), context)
+    manifest = to_k8s(RayJobSpec(ray_cluster_spec=None, **sentinels))
     emitted = list(manifest.values())
 
     for name, value in sentinels.items():
         assert value in emitted, f"{name!r} (={value!r}) is missing from the RayJob manifest"
 
 
-def test_pre_running_deadline_seconds_is_omitted_by_default(context) -> None:
+@pytest.mark.parametrize("field", ["entrypoint_memory", "entrypointMemory"])
+def test_entrypoint_memory_is_rejected(field: str) -> None:
+    """The `RayJob` CRD has no `entrypointMemory` field, so Kubernetes would drop it without an error."""
+    with pytest.raises(ValueError, match="entrypointMemory"):
+        RayJobSpec.model_validate({field: 1024})
+
+
+def test_pre_running_deadline_seconds_is_omitted_by_default() -> None:
     """The field only exists in KubeRay 1.6.0+. Omitting it keeps the manifest valid for the
     older operator versions in the test matrix, which would otherwise prune it silently."""
-    assert "preRunningDeadlineSeconds" not in to_k8s(RayJobSpec(), context)
+    assert "preRunningDeadlineSeconds" not in to_k8s(RayJobSpec())
 
 
-def test_pre_running_deadline_seconds_reaches_manifest(context) -> None:
+def test_pre_running_deadline_seconds_reaches_manifest() -> None:
     spec = RayJobSpec(pre_running_deadline_seconds=600)
-    assert to_k8s(spec, context)["preRunningDeadlineSeconds"] == 600
+    assert to_k8s(spec)["preRunningDeadlineSeconds"] == 600
 
 
-def test_auth_options_is_serialized_as_a_dict(context) -> None:
+def test_auth_options_is_serialized_as_a_dict() -> None:
     """`authOptions` used to emit the AuthOptions model object, making the manifest
     unserializable: `AttributeError: 'AuthOptions' object has no attribute 'openapi_types'`."""
     from kubernetes.client import ApiClient
 
-    manifest = to_k8s(RayClusterSpec(ray_version=RAY_VERSION_WITH_AUTH, auth_options=AuthOptions()), context)
+    manifest = to_k8s(RayClusterSpec(ray_version=RAY_VERSION_WITH_AUTH, auth_options=AuthOptions()))
 
     assert manifest["authOptions"] == {"mode": "token"}
     json.dumps(manifest)
     ApiClient().sanitize_for_serialization(manifest)
 
 
-def test_auth_options_declared_fields_all_reach_the_manifest(context) -> None:
+def test_auth_options_declared_fields_all_reach_the_manifest() -> None:
     """`secretName` and `enableK8sTokenAuth` were accepted by AuthOptions but silently dropped
     on the way to the manifest, and being a strict Config it had no escape hatch either — so
     token auth via a Secret was unreachable.
@@ -189,19 +190,19 @@ def test_auth_options_declared_fields_all_reach_the_manifest(context) -> None:
         ray_version=RAY_VERSION_WITH_AUTH,
         auth_options=AuthOptions(mode="token", secret_name="my-secret"),
     )
-    assert to_k8s(with_secret, context)["authOptions"] == {"mode": "token", "secretName": "my-secret"}
+    assert to_k8s(with_secret)["authOptions"] == {"mode": "token", "secretName": "my-secret"}
 
     with_k8s_auth = RayClusterSpec(
         ray_version=RAY_VERSION_WITH_K8S_AUTH,
         auth_options=AuthOptions(mode="token", enable_k8s_token_auth=True),
     )
-    assert to_k8s(with_k8s_auth, context)["authOptions"] == {"mode": "token", "enableK8sTokenAuth": True}
+    assert to_k8s(with_k8s_auth)["authOptions"] == {"mode": "token", "enableK8sTokenAuth": True}
 
     assert set(AuthOptions.model_fields) == {"mode", "secret_name", "enable_k8s_token_auth"}
 
 
-def test_auth_options_omits_unset_fields(context) -> None:
-    manifest = to_k8s(RayClusterSpec(auth_options=AuthOptions(mode="disabled")), context)
+def test_auth_options_omits_unset_fields() -> None:
+    manifest = to_k8s(RayClusterSpec(auth_options=AuthOptions(mode="disabled")))
     assert manifest["authOptions"] == {"mode": "disabled"}
 
 
@@ -212,15 +213,15 @@ def test_auth_options_omits_unset_fields(context) -> None:
         ({"some_future_crd_field": 1}, "someFutureCrdField"),
     ],
 )
-def test_auth_options_passes_extras_through(context, kwargs, expected) -> None:
+def test_auth_options_passes_extras_through(kwargs, expected) -> None:
     auth_options = AuthOptions(**kwargs)
     spec = RayClusterSpec(ray_version=RAY_VERSION_WITH_AUTH, auth_options=auth_options)
-    assert to_k8s(spec, context)["authOptions"][expected] == 1
+    assert to_k8s(spec)["authOptions"][expected] == 1
 
 
-def test_upgrade_strategy_passes_extras_through(context) -> None:
+def test_upgrade_strategy_passes_extras_through() -> None:
     strategy = RayClusterUpgradeStrategy(type="Recreate", some_future_crd_field=1)  # type: ignore[call-arg]
-    assert to_k8s(RayClusterSpec(upgrade_strategy=strategy), context)["upgradeStrategy"] == {
+    assert to_k8s(RayClusterSpec(upgrade_strategy=strategy))["upgradeStrategy"] == {
         "type": "Recreate",
         "someFutureCrdField": 1,
     }
@@ -257,26 +258,26 @@ def test_format_job_deployment_failure_without_a_reason() -> None:
     assert message == "RayJob my-ns/my-job deployment failed"
 
 
-def test_deletion_strategy_is_omitted_by_default(context) -> None:
+def test_deletion_strategy_is_omitted_by_default() -> None:
     """`deletionStrategy` requires KubeRay 1.5.0+ *and* the RayJobDeletionPolicy feature gate.
     With the gate off the controller moves the RayJob to ValidationFailed, so sending it by
     default made dagster-ray unusable on 1.5.x, where the gate is alpha and off by default.
 
     Cleanup is governed by `shutdownAfterJobFinishes` instead, which works on every version.
     """
-    manifest = to_k8s(RayJobSpec(), context)
+    manifest = to_k8s(RayJobSpec())
     assert "deletionStrategy" not in manifest
     assert manifest["shutdownAfterJobFinishes"] is True
 
 
-def test_deletion_rules_reach_the_manifest(context) -> None:
+def test_deletion_rules_reach_the_manifest() -> None:
     rules = [{"policy": "DeleteCluster", "condition": {"jobStatus": "FAILED", "ttlSeconds": 600}}]
     spec = RayJobSpec(
         shutdown_after_job_finishes=False,
         ttl_seconds_after_finished=None,
         deletion_strategy={"deletionRules": rules},
     )
-    assert to_k8s(spec, context)["deletionStrategy"] == {"deletionRules": rules}
+    assert to_k8s(spec)["deletionStrategy"] == {"deletionRules": rules}
 
 
 # KubeRay validates the RayJob spec in the controller rather than an admission webhook, so an
@@ -325,11 +326,11 @@ def assert_kuberay_deletion_config_valid(manifest: dict[str, Any]) -> None:
         assert ttls == sorted(ttls), f"TTLs for {key} must be non-decreasing across {order}"
 
 
-def test_default_spec_is_a_valid_kuberay_deletion_config(context) -> None:
-    assert_kuberay_deletion_config_valid(to_k8s(RayJobSpec(), context))
+def test_default_spec_is_a_valid_kuberay_deletion_config() -> None:
+    assert_kuberay_deletion_config_valid(to_k8s(RayJobSpec()))
 
 
-def test_documented_deletion_rules_config_is_valid(context) -> None:
+def test_documented_deletion_rules_config_is_valid() -> None:
     """The configuration recommended in docs/tutorial/kuberay.md must satisfy KubeRay's rules."""
     spec = RayJobSpec(
         shutdown_after_job_finishes=False,
@@ -342,7 +343,7 @@ def test_documented_deletion_rules_config_is_valid(context) -> None:
             ]
         },
     )
-    assert_kuberay_deletion_config_valid(to_k8s(spec, context))
+    assert_kuberay_deletion_config_valid(to_k8s(spec))
 
 
 @pytest.mark.parametrize(
@@ -357,10 +358,10 @@ def test_documented_deletion_rules_config_is_valid(context) -> None:
         (dict(deletion_strategy={"onSuccess": {"policy": "DeleteCluster"}}), "BOTH onSuccess and onFailure"),
     ],
 )
-def test_invalid_deletion_configs_are_detected(context, kwargs, match) -> None:
+def test_invalid_deletion_configs_are_detected(kwargs, match) -> None:
     """Confirms the checker above actually catches what KubeRay rejects."""
     with pytest.raises(AssertionError, match=match):
-        assert_kuberay_deletion_config_valid(to_k8s(RayJobSpec(**kwargs), context))
+        assert_kuberay_deletion_config_valid(to_k8s(RayJobSpec(**kwargs)))
 
 
 # KubeRay validates the RayJob spec in the controller rather than an admission webhook, so an
@@ -389,15 +390,15 @@ def test_validation_failed_is_treated_as_a_failed_deployment() -> None:
     assert "Failed" in FAILED_JOB_DEPLOYMENT_STATUSES
 
 
-def test_upgrade_strategy_is_omitted_by_default(context) -> None:
+def test_upgrade_strategy_is_omitted_by_default() -> None:
     """Only exists in KubeRay 1.6.0+; older operators prune it silently."""
-    assert "upgradeStrategy" not in to_k8s(RayClusterSpec(), context)
+    assert "upgradeStrategy" not in to_k8s(RayClusterSpec())
 
 
 @pytest.mark.parametrize("strategy_type", ["Recreate", "None"])
-def test_upgrade_strategy_reaches_manifest(context, strategy_type) -> None:
+def test_upgrade_strategy_reaches_manifest(strategy_type) -> None:
     spec = RayClusterSpec(upgrade_strategy=RayClusterUpgradeStrategy(type=strategy_type))
-    assert to_k8s(spec, context)["upgradeStrategy"] == {"type": strategy_type}
+    assert to_k8s(spec)["upgradeStrategy"] == {"type": strategy_type}
 
 
 def test_upgrade_strategy_requires_a_type() -> None:
@@ -408,11 +409,11 @@ def test_upgrade_strategy_requires_a_type() -> None:
         RayClusterUpgradeStrategy()  # type: ignore[call-arg]
 
 
-def test_upgrade_strategy_is_serializable(context) -> None:
+def test_upgrade_strategy_is_serializable() -> None:
     """Same failure mode as auth_options: emitting the model object breaks the k8s client."""
     from kubernetes.client import ApiClient
 
-    manifest = to_k8s(RayClusterSpec(upgrade_strategy=RayClusterUpgradeStrategy(type="Recreate")), context)
+    manifest = to_k8s(RayClusterSpec(upgrade_strategy=RayClusterUpgradeStrategy(type="Recreate")))
     json.dumps(manifest)
     ApiClient().sanitize_for_serialization(manifest)
 
@@ -426,35 +427,35 @@ def test_upgrade_strategy_is_serializable(context) -> None:
     "field",
     ["tlsOptions", "networkPolicy", "historyServerOptions"],
 )
-def test_170_cluster_fields_are_omitted_by_default(context, field) -> None:
-    assert field not in to_k8s(RayClusterSpec(), context)
+def test_170_cluster_fields_are_omitted_by_default(field) -> None:
+    assert field not in to_k8s(RayClusterSpec())
 
 
-def test_tls_options_reaches_manifest(context) -> None:
+def test_tls_options_reaches_manifest() -> None:
     spec = RayClusterSpec(tls_options=TLSOptions(enabled=True))
-    assert to_k8s(spec, context)["tlsOptions"] == {"enabled": True}
+    assert to_k8s(spec)["tlsOptions"] == {"enabled": True}
 
 
-def test_network_policy_reaches_manifest(context) -> None:
+def test_network_policy_reaches_manifest() -> None:
     spec = RayClusterSpec(
         network_policy=NetworkPolicyConfig(
             mode="DenyAllIngress",
             head={"ingressRules": [{"from": [{"podSelector": {}}]}]},
         )
     )
-    assert to_k8s(spec, context)["networkPolicy"] == {
+    assert to_k8s(spec)["networkPolicy"] == {
         "mode": "DenyAllIngress",
         "head": {"ingressRules": [{"from": [{"podSelector": {}}]}]},
     }
 
 
-def test_history_server_options_reaches_manifest(context) -> None:
+def test_history_server_options_reaches_manifest() -> None:
     spec = RayClusterSpec(
         history_server_options=HistoryServerOptions(
             collector_options=CollectorOptions(image="collector:1.0", image_pull_policy="IfNotPresent")
         )
     )
-    assert to_k8s(spec, context)["historyServerOptions"] == {
+    assert to_k8s(spec)["historyServerOptions"] == {
         "collectorOptions": {"image": "collector:1.0", "imagePullPolicy": "IfNotPresent"}
     }
 
@@ -467,11 +468,11 @@ def test_history_server_options_reaches_manifest(context) -> None:
         {"history_server_options": HistoryServerOptions(collector_options=CollectorOptions(image="c:1"))},
     ],
 )
-def test_170_cluster_fields_are_serializable(context, spec_kwargs) -> None:
+def test_170_cluster_fields_are_serializable(spec_kwargs) -> None:
     """Same failure mode as auth_options: emitting the model object breaks the k8s client."""
     from kubernetes.client import ApiClient
 
-    manifest = to_k8s(RayClusterSpec(**spec_kwargs), context)
+    manifest = to_k8s(RayClusterSpec(**spec_kwargs))
     json.dumps(manifest)
     ApiClient().sanitize_for_serialization(manifest)
 
@@ -484,9 +485,9 @@ def test_170_cluster_fields_are_serializable(context, spec_kwargs) -> None:
         (HistoryServerOptions(some_future_crd_field=1), "historyServerOptions"),  # type: ignore[call-arg]
     ],
 )
-def test_170_cluster_fields_pass_extras_through(context, config, field) -> None:
+def test_170_cluster_fields_pass_extras_through(config, field) -> None:
     spec = RayClusterSpec(**{_FIELD_ATTR[field]: config})
-    assert to_k8s(spec, context)[field]["someFutureCrdField"] == 1
+    assert to_k8s(spec)[field]["someFutureCrdField"] == 1
 
 
 _FIELD_ATTR = {
@@ -496,7 +497,7 @@ _FIELD_ATTR = {
 }
 
 
-def test_raycluster_declared_fields_all_reach_the_manifest(context) -> None:
+def test_raycluster_declared_fields_all_reach_the_manifest() -> None:
     """The RayClusterSpec counterpart of the RayJobSpec guard above."""
     sentinels: dict[str, Any] = {
         "suspend": True,
@@ -515,7 +516,7 @@ def test_raycluster_declared_fields_all_reach_the_manifest(context) -> None:
     # head_group_spec/worker_group_specs are covered by the env-var and image injection tests
     assert set(sentinels) | {"head_group_spec", "worker_group_specs"} == set(RayClusterSpec.model_fields)
 
-    manifest = to_k8s(RayClusterSpec(**sentinels), context)
+    manifest = to_k8s(RayClusterSpec(**sentinels))
     emitted = list(manifest.values())
 
     for name, value in sentinels.items():
@@ -544,9 +545,9 @@ def test_token_auth_requires_ray_version() -> None:
         RayClusterSpec(auth_options=AuthOptions(mode="token"))
 
 
-def test_token_auth_accepts_a_supported_ray_version(context) -> None:
+def test_token_auth_accepts_a_supported_ray_version() -> None:
     spec = RayClusterSpec(ray_version=RAY_VERSION_WITH_AUTH, auth_options=AuthOptions(mode="token"))
-    manifest = to_k8s(spec, context)
+    manifest = to_k8s(spec)
     assert manifest["authOptions"] == {"mode": "token"}
     assert manifest["rayVersion"] == RAY_VERSION_WITH_AUTH
 
@@ -561,14 +562,14 @@ def test_token_auth_rejects_an_unparseable_ray_version() -> None:
         RayClusterSpec(ray_version="not-a-version", auth_options=AuthOptions(mode="token"))
 
 
-def test_disabled_auth_does_not_require_ray_version(context) -> None:
+def test_disabled_auth_does_not_require_ray_version() -> None:
     """`mode='disabled'` is not auth-enabled, so KubeRay imposes no version requirement."""
     spec = RayClusterSpec(auth_options=AuthOptions(mode="disabled"))
-    assert to_k8s(spec, context)["authOptions"] == {"mode": "disabled"}
+    assert to_k8s(spec)["authOptions"] == {"mode": "disabled"}
 
 
-def test_no_auth_options_does_not_require_ray_version(context) -> None:
-    assert "rayVersion" not in to_k8s(RayClusterSpec(), context)
+def test_no_auth_options_does_not_require_ray_version() -> None:
+    assert "rayVersion" not in to_k8s(RayClusterSpec())
 
 
 def test_k8s_token_auth_requires_token_mode() -> None:
@@ -595,12 +596,12 @@ def test_k8s_token_auth_conflicts_with_secret_name() -> None:
         )
 
 
-def test_k8s_token_auth_is_accepted_when_valid(context) -> None:
+def test_k8s_token_auth_is_accepted_when_valid() -> None:
     spec = RayClusterSpec(
         ray_version=RAY_VERSION_WITH_K8S_AUTH,
         auth_options=AuthOptions(mode="token", enable_k8s_token_auth=True),
     )
-    assert to_k8s(spec, context)["authOptions"] == {"mode": "token", "enableK8sTokenAuth": True}
+    assert to_k8s(spec)["authOptions"] == {"mode": "token", "enableK8sTokenAuth": True}
 
 
 def test_k8s_token_auth_is_rejected_for_rayjob() -> None:

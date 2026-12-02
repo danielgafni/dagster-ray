@@ -76,11 +76,12 @@ class TestJob:
             await self._runner().with_exec(["pytest", "-v", "--ignore=tests/kuberay"]).sync()
 
     @function
-    async def run_kuberay(self, kubeconfig: File | None = None) -> None:
+    async def run_kuberay(self, kubeconfig: File | None = None, pytest_args: list[str] | None = None) -> None:
         """Run the KubeRay tests, then the `kuberay_auth` tests.
 
         Without `kubeconfig`, starts a cluster for this job. With it, uses that cluster,
         which must come from `kuberay` (`TEST_KUBE_CONTEXT` context) and pull from the registry service.
+        With `pytest_args`, runs `pytest -v <pytest_args> tests/kuberay` once instead, e.g. `-k,in_kubernetes`.
         """
         image = self.image()
         # started explicitly so the push and the cluster use one registry instance; a service that is only
@@ -105,7 +106,12 @@ class TestJob:
             # namespaces watched by the cleanup sensor under test
             .with_env_variable("DAGSTER_RAY_NAMESPACES", self.namespace())
         )
-        for args in (["-v", "tests/kuberay"], ["-v", "-m", "kuberay_auth", "tests/kuberay"]):
+        runs = (
+            [["-v", *pytest_args, "tests/kuberay"]]
+            if pytest_args is not None
+            else [["-v", "tests/kuberay"], ["-v", "-m", "kuberay_auth", "tests/kuberay"]]
+        )
+        for args in runs:
             with get_tracer().start_as_current_span(f"pytest {' '.join(args)}"):
                 runner = await runner.with_exec(["pytest", *args]).sync()
 

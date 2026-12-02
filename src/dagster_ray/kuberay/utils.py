@@ -1,13 +1,8 @@
 from __future__ import annotations
 
-import hashlib
-import random
 import re
-import string
 from collections.abc import Mapping
 from typing import Any
-
-import dagster._check as check
 
 RETRYABLE_K8S_STATUSES = {
     404,  # Not Found — resource not yet created (e.g. RayCluster during RayJob startup)
@@ -190,22 +185,3 @@ def k8s_service_fqdn(service_name: str, namespace: str) -> str:
     across clusters (e.g. via Cilium cluster mesh).
     """
     return f"{service_name}.{namespace}.svc.cluster.local"
-
-
-def get_k8s_object_name(run_id: str, step_key: str | None = None):
-    """Creates a unique (short!) identifier to name k8s objects based on run ID and step key(s).
-
-    K8s Job names are limited to 63 characters, because they are used as labels. For more info, see:
-
-    https://kubernetes.io/docs/concepts/overview/working-with-objects/names/
-    """
-    check.str_param(run_id, "run_id")
-    check.opt_str_param(step_key, "step_key")
-    if not step_key:
-        letters = string.ascii_lowercase
-        step_key = "".join(random.choice(letters) for i in range(20))
-
-    # Creates 32-bit signed int, so could be negative
-    name_hash = hashlib.md5((run_id + step_key).encode("utf-8"))
-
-    return name_hash.hexdigest()[:8]
