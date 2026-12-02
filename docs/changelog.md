@@ -10,6 +10,24 @@ All notable user-facing changes to `dagster-ray` will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.4.9 (02-12-2026)
+
+### :sparkles: Features
+
+- add kuberay_executor and KubeRayRunLauncher ([#239](https://github.com/danielgafni/dagster-ray/pull/239) by [@danielgafni](https://github.com/danielgafni))
+
+### :bug: Bug Fixes
+
+- support JSON patches with Kubernetes 36 and later ([#396](https://github.com/danielgafni/dagster-ray/pull/396) by [@peterroelants](https://github.com/peterroelants))
+
+### :book: Docs
+
+- add logo and social cards ([#393](https://github.com/danielgafni/dagster-ray/pull/393) by [@danielgafni](https://github.com/danielgafni))
+
+### :hammer_and_wrench: Other Improvements
+
+- test kuberay_executor and KubeRayRunLauncher in Kubernetes ([#404](https://github.com/danielgafni/dagster-ray/pull/404) by [@danielgafni](https://github.com/danielgafni))
+- update dependency uv_build to >=0.13.6,<0.14.0 ([#399](https://github.com/danielgafni/dagster-ray/pull/399) by [@renovate[bot]](https://github.com/renovate[bot]))
 
 ## v0.4.8 (22-10-2026)
 
