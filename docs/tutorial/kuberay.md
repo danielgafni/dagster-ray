@@ -389,18 +389,18 @@ definitions = dg.Definitions(
 
 When materializing the asset, `PipesKubeRayJobClient` will submit the script as a `RayJob` custom resource, monitor its status, and stream back logs and Dagster metadata.
 
-## Executor and Run Launcher
+## kuberay_executor
 
-[`kuberay_executor`](../api/kuberay.md#dagster_ray.kuberay.kuberay_executor) runs each Dagster step in its own `RayJob`. [`KubeRayRunLauncher`](../api/kuberay.md#dagster_ray.kuberay.KubeRayRunLauncher) does the same for whole runs. They are the KubeRay counterparts of `dagster-k8s`'s `k8s_job_executor` and `K8sRunLauncher`: the step or run worker is the `RayJob` entrypoint, so the code runs as a Ray job driver and can use the cluster directly.
+[`kuberay_executor`](../api/kuberay.md#dagster_ray.kuberay.kuberay_executor) runs each Dagster step in its own `RayJob`. The step is the entrypoint of the `RayJob`, so the step runs as the Ray job driver and can use the cluster directly. The executor is the KubeRay version of `k8s_job_executor` from `dagster-k8s`.
 
-By default, KubeRay creates a `RayCluster` for every `RayJob` and deletes it once the job finishes. To submit to an existing `RayCluster` instead, set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null`.
+By default, KubeRay creates a `RayCluster` for each step and deletes it when the step finishes. To run steps on an existing `RayCluster`, set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null`.
 
-Requirements:
+Before you use the executor, make sure that your deployment meets these requirements:
 
-- the image has `dagster-ray[kuberay]` and `ray[default]` installed. It defaults to the `dagster/image` run tag, then to the code location image
-- the Dagster instance uses remote storage (e.g. Postgres) that the Ray pods can reach
-- steps don't exchange outputs through the local filesystem: use an IO manager backed by shared storage
-- the process that launches steps or runs can create, get and delete `rayjobs.ray.io`
+- The image has `dagster-ray[kuberay]` and `ray[default]` installed. The image defaults to the `dagster/image` run tag, then to the code location image.
+- The Dagster instance uses storage that the Ray pods can reach, such as Postgres.
+- The IO manager uses shared storage. Each step runs in a different pod, so steps can't pass outputs through the local filesystem.
+- The process that launches steps can create, get, and delete `rayjobs.ray.io`.
 
 ```python
 import dagster as dg
@@ -430,10 +430,26 @@ def my_asset(): ...
 defs = dg.Definitions(assets=[my_asset], executor=executor)
 ```
 
-1. :bulb: Passed to the Dagster process through the Ray job's `runtime_env`. `KEY` alone takes the value from the process launching the step.
-2. :bulb: Deep-merged into the executor config for this step. Nested dictionaries are merged, lists and other values are replaced.
+1. :bulb: The executor sets `DAGSTER_PG_PASSWORD` for the step through the `runtime_env` of the Ray job. A name without a value takes its value from the process that launches the step.
+2. :bulb: The tag is deep-merged into the executor config for this step. Nested dictionaries are merged. Lists and other values are replaced.
 
-`KubeRayRunLauncher` takes the same configuration in `dagster.yaml`, and individual runs override it with the `dagster-ray/config` run tag:
+For all options, see [`KubeRayLaunchConfig`](../api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig). The executor rejects `memory`, because the `RayJob` CRD has no field to reserve entrypoint memory.
+
+KubeRay keeps a `RayJob` after it finishes. To delete finished `RayJob`s, configure a [deletion strategy](#deletion-strategy).
+
+## KubeRayRunLauncher
+
+[`KubeRayRunLauncher`](../api/kuberay.md#dagster_ray.kuberay.KubeRayRunLauncher) runs each Dagster run in its own `RayJob`. The run worker is the entrypoint of the `RayJob`. The run launcher is the KubeRay version of `K8sRunLauncher` from `dagster-k8s`.
+
+By default, KubeRay creates a `RayCluster` for each run and deletes it when the run finishes. To run on an existing `RayCluster`, set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null`.
+
+Before you use the run launcher, make sure that your deployment meets these requirements:
+
+- The image has `dagster-ray[kuberay]` and `ray[default]` installed. The image defaults to the `dagster/image` run tag, then to the code location image.
+- The Dagster instance uses storage that the Ray pods can reach, such as Postgres.
+- The process that launches runs can create, get, and delete `rayjobs.ray.io`.
+
+Configure the run launcher in `dagster.yaml`:
 
 ```yaml
 run_launcher:
@@ -448,9 +464,23 @@ run_launcher:
         - DAGSTER_PG_PASSWORD
 ```
 
-See [`KubeRayLaunchConfig`](../api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig) for all options. `memory` is rejected: the `RayJob` CRD has no field to reserve entrypoint memory.
+To override the configuration for the runs of one job, set the `dagster-ray/config` tag on the job:
 
-KubeRay keeps finished `RayJob` objects. Configure a [Deletion Strategy](#deletion-strategy) to delete them.
+```python
+import dagster as dg
+
+
+@dg.job(tags={"dagster-ray/config": {"num_cpus": 2, "runtime_env": {"pip": ["torch"]}}})
+def my_job(): ...
+```
+
+The tag is deep-merged into the run launcher config, the same way as for [`kuberay_executor`](#kuberay_executor).
+
+To also run each step in its own `RayJob`, use `kuberay_executor` in the job. The run worker then creates the `RayJob`s for the steps, so the service account of its pod needs permission to create, get, and delete `rayjobs.ray.io`. The run worker runs on the head node, so set the service account in `ray_job.spec.ray_cluster_spec.head_group_spec.template.spec.serviceAccountName`.
+
+For all options, see [`KubeRayLaunchConfig`](../api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig). The run launcher rejects `memory`, because the `RayJob` CRD has no field to reserve entrypoint memory.
+
+KubeRay keeps a `RayJob` after it finishes. To delete finished `RayJob`s, configure a [deletion strategy](#deletion-strategy).
 
 ## Custom Host Resolution
 
