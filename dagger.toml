@@ -1,7 +1,7 @@
 ignore = [".devenv", ".venv", "**/.venv", ".cache", "site", "**/__pycache__", ".pytest_cache", ".ruff_cache", ".hypothesis"]
 
 [modules.python-sdk]
-source = "github.com/dagger/python-sdk@v1.6.0"
+source = "github.com/dagger/python-sdk@v1.10.1"
 
 [sdks.python]
 module = "python-sdk"
@@ -13,3 +13,6 @@ source = ".dagger/modules/dagster-ray-dev"
 [sdks.python.scopes.".dagger/modules/dagster-ray-dev"]
 is-module = true
 clients = ["github.com/marcosnils/daggerverse/k3s@c07646d1bf7f6079dab47ba152c767e062aa0f58", "github.com/typesafe-ai/daggerverse/uv@c8a0afc7689140f6148ed4352f2c96c5171b38b5"]
+
+[modules.dagger-skill]
+source = "dagger.io/skill"

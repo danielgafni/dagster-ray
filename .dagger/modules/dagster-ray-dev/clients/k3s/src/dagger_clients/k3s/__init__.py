@@ -133,7 +133,7 @@ class K3S(_Type):
 
 
 
-def k3_s(name: str, *, image: str | None = 'rancher/k3s:latest', keep_state: bool | None = False, enable_traefik: bool = False, debug: bool | None = False, session: _Session | None = None,) -> K3S:
+def k3s(name: str, *, image: str | None = 'rancher/k3s:latest', keep_state: bool | None = False, enable_traefik: bool = False, debug: bool | None = False, session: _Session | None = None,) -> K3S:
     """
     Runs a k3s server than can be accessed both locally and in your
     pipelines
@@ -150,15 +150,15 @@ def k3_s(name: str, *, image: str | None = 'rancher/k3s:latest', keep_state: boo
         enable debug logging from k3s server.
     """
     if not (isinstance(name, str)):
-        raise _type_error("k3_s", "name", name, "str")
+        raise _type_error("k3s", "name", name, "str")
     if not (image is None or isinstance(image, str)):
-        raise _type_error("k3_s", "image", image, "str | None")
+        raise _type_error("k3s", "image", image, "str | None")
     if not (keep_state is None or isinstance(keep_state, bool)):
-        raise _type_error("k3_s", "keep_state", keep_state, "bool | None")
+        raise _type_error("k3s", "keep_state", keep_state, "bool | None")
     if not (isinstance(enable_traefik, bool)):
-        raise _type_error("k3_s", "enable_traefik", enable_traefik, "bool")
+        raise _type_error("k3s", "enable_traefik", enable_traefik, "bool")
     if not (debug is None or isinstance(debug, bool)):
-        raise _type_error("k3_s", "debug", debug, "bool | None")
+        raise _type_error("k3s", "debug", debug, "bool | None")
     _args = [
         _Arg("name", name),
         _Arg("image", image, 'rancher/k3s:latest'),
@@ -171,5 +171,5 @@ def k3_s(name: str, *, image: str | None = 'rancher/k3s:latest', keep_state: boo
 
 __all__ = [
     "K3S",
-    "k3_s",
+    "k3s",
 ]
