@@ -4,6 +4,7 @@ Most run without a cluster: `RayJob` entrypoints run as local processes, see `Fa
 The `in_kubernetes` tests run steps in real `RayJob`s.
 """
 
+import copy
 import json
 import os
 from collections.abc import Iterator
@@ -11,9 +12,12 @@ from collections.abc import Iterator
 import dagster as dg
 import pytest
 
+from dagster_ray import RayIOManager
 from dagster_ray.kuberay import kuberay_executor
+from dagster_ray.kuberay.client import RayJobClient
+from tests.kuberay.conftest import PERSISTENT_RAY_CLUSTER_NAME
 from tests.kuberay.fake_rayjob_client import FakeRayJobClient
-from tests.kuberay.utils import TEST_RAY_RESOURCE
+from tests.kuberay.utils import TEST_RAY_RESOURCE, ray_jobs_for_run
 
 NAMESPACE = "test-namespace"
 IMAGE = "test-image"
@@ -187,3 +191,95 @@ def test_kuberay_executor_in_kubernetes(postgres_storage: dict, kuberay_launch_c
             run_config={"execution": {"config": {"kuberay": kuberay_launch_config}}},
         )
         assert failing_result.get_failed_step_keys() == {"failing_op"}
+
+
+def execute_in_kubernetes(
+    instance: dg.DagsterInstance, job: dg.JobDefinition, kuberay_config: dict
+) -> dg.JobExecutionResult:
+    return dg.execute_job(
+        job=dg.reconstructable(job),
+        instance=instance,
+        run_config={"execution": {"config": {"kuberay": kuberay_config}}},
+    )
+
+
+@dg.op
+def produce() -> int:
+    return 41
+
+
+@dg.op
+def consume(x: int) -> None:
+    assert x == 41
+
+
+@dg.job(executor_def=kuberay_executor, resource_defs={"io_manager": RayIOManager()})
+def job_passing_outputs():
+    consume(produce())
+
+
+def test_kuberay_executor_on_existing_cluster_in_kubernetes(
+    postgres_storage: dict, kuberay_launch_config_on_existing_cluster: dict, rayjob_client: RayJobClient
+):
+    """Steps submitted to one `RayCluster` with `clusterSelector` pass outputs through `RayIOManager`."""
+    with dg.instance_for_test(overrides={"storage": postgres_storage}) as instance:
+        result = execute_in_kubernetes(instance, job_passing_outputs, kuberay_launch_config_on_existing_cluster)
+        assert result.success, result.get_step_failure_events()[0].event_specific_data
+
+    ray_jobs = ray_jobs_for_run(rayjob_client, result.run_id)
+    assert {ray_job["metadata"]["labels"]["dagster/step-key"] for ray_job in ray_jobs} == {"produce", "consume"}
+    for ray_job in ray_jobs:
+        assert ray_job["status"]["rayClusterName"] == PERSISTENT_RAY_CLUSTER_NAME
+
+
+@dg.op(retry_policy=dg.RetryPolicy(max_retries=1))
+def fails_on_first_attempt(context: dg.OpExecutionContext) -> None:
+    if context.retry_number == 0:
+        raise RuntimeError("first attempt fails")
+
+
+@dg.job(executor_def=kuberay_executor)
+def job_with_retry():
+    fails_on_first_attempt()
+
+
+def test_kuberay_executor_retries_in_kubernetes(
+    postgres_storage: dict, kuberay_launch_config_on_existing_cluster: dict, rayjob_client: RayJobClient
+):
+    """A retried step gets a new `RayJob`, instead of colliding with the first attempt's."""
+    with dg.instance_for_test(overrides={"storage": postgres_storage}) as instance:
+        result = execute_in_kubernetes(instance, job_with_retry, kuberay_launch_config_on_existing_cluster)
+        assert result.success, result.get_step_failure_events()[0].event_specific_data
+
+    names = sorted(ray_job["metadata"]["name"] for ray_job in ray_jobs_for_run(rayjob_client, result.run_id))
+    assert len(names) == 2, names
+    assert names[1] == f"{names[0]}-1"
+
+
+@dg.op
+def never_starts() -> None:
+    raise AssertionError("the RayJob should never start")
+
+
+@dg.job(executor_def=kuberay_executor)
+def job_that_never_starts():
+    never_starts()
+
+
+def test_kuberay_executor_reports_rayjob_failure_in_kubernetes(postgres_storage: dict, kuberay_launch_config: dict):
+    """A `RayJob` that fails before its step starts fails the step, with KubeRay's reason."""
+    config = copy.deepcopy(kuberay_launch_config)
+    spec = config["ray_job"]["spec"]
+    # the head pod can't pull its image, so the RayJob hits its deadline while initializing
+    spec["ray_cluster_spec"]["head_group_spec"]["template"]["spec"]["containers"][0]["image"] = (
+        "registry:5000/dagster-ray:does-not-exist"
+    )
+    spec["active_deadline_seconds"] = 15
+
+    with dg.instance_for_test(overrides={"storage": postgres_storage}) as instance:
+        result = execute_in_kubernetes(instance, job_that_never_starts, config)
+
+    assert result.get_failed_step_keys() == {"never_starts"}
+    error = result.get_step_failure_events()[0].step_failure_data.error
+    assert error is not None
+    assert "DeadlineExceeded" in error.message, error.message

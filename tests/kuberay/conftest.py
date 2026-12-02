@@ -13,7 +13,7 @@ from packaging.version import Version
 from pytest_kubernetes.options import ClusterOptions
 from pytest_kubernetes.providers import AClusterManager
 
-from dagster_ray.kuberay.client import RayClusterClient
+from dagster_ray.kuberay.client import RayClusterClient, RayJobClient
 from dagster_ray.kuberay.configs import DEFAULT_HEAD_GROUP_SPEC, DEFAULT_WORKER_GROUP_SPECS, AuthOptions
 from tests.kuberay.utils import (
     HEAD_READINESS_PROBE,
@@ -395,6 +395,69 @@ def kuberay_launch_config(dagster_ray_image: str, head_group_spec: dict[str, Any
             },
         },
     }
+
+
+@pytest.fixture(scope="session")
+def kuberay_launch_config_on_existing_cluster(
+    kuberay_launch_config: dict[str, Any], k8s_with_raycluster: tuple[dict[str, str], AClusterManager]
+) -> dict[str, Any]:
+    """`kuberay_launch_config` that submits to `PERSISTENT_RAY_CLUSTER_NAME` with `clusterSelector`.
+
+    KubeRay creates no `RayCluster` for these `RayJob`s, so they start in seconds.
+    """
+    config = copy.deepcopy(kuberay_launch_config)
+    config["ray_job"]["spec"]["ray_cluster_spec"] = None
+    config["ray_job"]["spec"]["cluster_selector"] = {"ray.io/cluster": PERSISTENT_RAY_CLUSTER_NAME}
+    return config
+
+
+RUN_WORKER_SERVICE_ACCOUNT = "dagster-ray-run-worker"
+
+
+@pytest.fixture(scope="session")
+def run_worker_service_account(k8s_with_kuberay: AClusterManager) -> str:
+    """A `ServiceAccount` that can manage `RayJob`s, for run workers that launch steps with `kuberay_executor`."""
+    metadata = {"name": RUN_WORKER_SERVICE_ACCOUNT, "namespace": NAMESPACE}
+    k8s_with_kuberay.apply(
+        {
+            "apiVersion": "v1",
+            "kind": "List",
+            "items": [
+                {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": metadata},
+                {
+                    "apiVersion": "rbac.authorization.k8s.io/v1",
+                    "kind": "Role",
+                    "metadata": metadata,
+                    "rules": [
+                        {
+                            "apiGroups": ["ray.io"],
+                            "resources": ["rayjobs", "rayjobs/status"],
+                            "verbs": ["get", "list", "watch", "create", "delete"],
+                        }
+                    ],
+                },
+                {
+                    "apiVersion": "rbac.authorization.k8s.io/v1",
+                    "kind": "RoleBinding",
+                    "metadata": metadata,
+                    "roleRef": {
+                        "apiGroup": "rbac.authorization.k8s.io",
+                        "kind": "Role",
+                        "name": RUN_WORKER_SERVICE_ACCOUNT,
+                    },
+                    "subjects": [
+                        {"kind": "ServiceAccount", "name": RUN_WORKER_SERVICE_ACCOUNT, "namespace": NAMESPACE}
+                    ],
+                },
+            ],
+        }
+    )
+    return RUN_WORKER_SERVICE_ACCOUNT
+
+
+@pytest.fixture(scope="session")
+def rayjob_client(k8s_with_kuberay: AClusterManager) -> RayJobClient:
+    return RayJobClient(kube_config=str(k8s_with_kuberay.kubeconfig), kube_context=KUBERNETES_CONTEXT)
 
 
 @pytest.fixture(autouse=True)

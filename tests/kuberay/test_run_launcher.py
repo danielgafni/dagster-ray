@@ -1,11 +1,13 @@
 """Tests for `KubeRayRunLauncher`.
 
 Most run without a cluster: `RayJob` entrypoints run as local processes, see `FakeRayJobClient`.
-The `in_kubernetes` test launches a run in a real `RayJob`.
+The `in_kubernetes` tests launch runs in real `RayJob`s.
 """
 
+import copy
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 
 import dagster as dg
 import pytest
@@ -13,9 +15,12 @@ from dagster._core.launcher import LaunchRunContext
 from dagster._core.launcher.base import WorkerStatus
 from dagster._core.storage.dagster_run import DagsterRunStatus
 
-from dagster_ray.kuberay import KubeRayRunLauncher
+from dagster_ray import RayIOManager
+from dagster_ray.kuberay import KubeRayRunLauncher, kuberay_executor
+from dagster_ray.kuberay.client import RayJobClient
 from dagster_ray.kuberay.run_launcher import get_ray_job_name
 from tests.kuberay.fake_rayjob_client import FakeRayJobClient
+from tests.kuberay.utils import ray_jobs_for_run
 
 NAMESPACE = "test-namespace"
 # survives KubeRay's two shell layers only because the run arguments are base64-encoded
@@ -45,6 +50,31 @@ def sleep_forever() -> None:
 @dg.job
 def sleeping_job():
     sleep_forever()
+
+
+@dg.op
+def failing_op() -> None:
+    raise RuntimeError("This op failed!")
+
+
+@dg.job
+def failing_job():
+    failing_op()
+
+
+@dg.op
+def produce() -> int:
+    return 41
+
+
+@dg.op
+def consume(x: int) -> None:
+    assert x == 41
+
+
+@dg.job(executor_def=kuberay_executor, resource_defs={"io_manager": RayIOManager()})
+def job_with_kuberay_executor():
+    consume(produce())
 
 
 @pytest.fixture
@@ -82,14 +112,27 @@ def launch(instance: dg.DagsterInstance, job: dg.JobDefinition, run_config: dict
 
 
 def wait_for_run(
-    instance: dg.DagsterInstance, run_id: str, statuses: set[DagsterRunStatus], timeout: float = 60
+    instance: dg.DagsterInstance,
+    run_id: str,
+    statuses: set[DagsterRunStatus],
+    timeout: float = 60,
+    fail_on_worker_failure: bool = True,
 ) -> DagsterRunStatus:
+    """Wait for the run to reach one of `statuses`.
+
+    With `fail_on_worker_failure`, raises as soon as the run worker fails, with its debug info. Disable it when
+    the worker is expected to stop first, as after `terminate`.
+    """
     deadline = time.time() + timeout
     while time.time() < deadline:
         run = instance.get_run_by_id(run_id)
         assert run is not None
         if run.status in statuses:
             return run.status
+
+        if not fail_on_worker_failure:
+            time.sleep(0.5)
+            continue
 
         health = instance.run_launcher.check_run_worker_health(run)
         if health.status == WorkerStatus.FAILED:
@@ -148,17 +191,32 @@ def test_kuberay_run_launcher_terminate(instance: dg.DagsterInstance, fake_clien
     assert launcher.check_run_worker_health(run).status == WorkerStatus.NOT_FOUND
 
 
-def test_kuberay_run_launcher_in_kubernetes(postgres_storage: dict, kuberay_launch_config: dict):
+@contextmanager
+def instance_in_kubernetes(storage: dict, launch_config: dict) -> Iterator[dg.DagsterInstance]:
+    """A Dagster instance that launches runs with `KubeRayRunLauncher`, on storage the Ray pods can reach."""
     with dg.instance_for_test(
         overrides={
-            "storage": postgres_storage,
+            "storage": storage,
             "run_launcher": {
                 "module": "dagster_ray.kuberay",
                 "class": "KubeRayRunLauncher",
-                "config": {"kuberay": kuberay_launch_config},
+                "config": {"kuberay": launch_config},
             },
         }
     ) as instance:
+        yield instance
+
+
+def wait_until(condition: Callable[[], bool], timeout: float, message: str) -> None:
+    deadline = time.time() + timeout
+    while not condition():
+        if time.time() > deadline:
+            raise TimeoutError(message)
+        time.sleep(1)
+
+
+def test_kuberay_run_launcher_in_kubernetes(postgres_storage: dict, kuberay_launch_config: dict):
+    with instance_in_kubernetes(postgres_storage, kuberay_launch_config) as instance:
         launcher = instance.run_launcher
         run_id = launch(instance, message_job, {"ops": {"check_message": {"config": {"message": SHELL_SENSITIVE}}}})
 
@@ -166,3 +224,86 @@ def test_kuberay_run_launcher_in_kubernetes(postgres_storage: dict, kuberay_laun
         run = instance.get_run_by_id(run_id)
         assert run is not None
         assert status == DagsterRunStatus.SUCCESS, launcher.get_run_worker_debug_info(run)
+
+
+def test_kuberay_run_launcher_failure_in_kubernetes(
+    postgres_storage: dict, kuberay_launch_config_on_existing_cluster: dict
+):
+    with instance_in_kubernetes(postgres_storage, kuberay_launch_config_on_existing_cluster) as instance:
+        launcher = instance.run_launcher
+        run_id = launch(instance, failing_job)
+
+        status = wait_for_run(instance, run_id, {DagsterRunStatus.SUCCESS, DagsterRunStatus.FAILURE}, timeout=300)
+        assert status == DagsterRunStatus.FAILURE
+
+        run = instance.get_run_by_id(run_id)
+        assert run is not None
+        # the run worker exits with an error code once the run fails
+        wait_until(
+            lambda: launcher.check_run_worker_health(run).status == WorkerStatus.FAILED,
+            timeout=120,
+            message=f"the run worker never reported a failure: {launcher.get_run_worker_debug_info(run)}",
+        )
+
+
+def test_kuberay_run_launcher_terminate_in_kubernetes(
+    postgres_storage: dict, kuberay_launch_config_on_existing_cluster: dict, rayjob_client: RayJobClient
+):
+    """Terminating a run deletes its `RayJob`, and the run worker marks the run canceled."""
+    with instance_in_kubernetes(postgres_storage, kuberay_launch_config_on_existing_cluster) as instance:
+        launcher = instance.run_launcher
+        run_id = launch(instance, sleeping_job)
+        wait_for_run(instance, run_id, {DagsterRunStatus.STARTED}, timeout=300)
+
+        assert launcher.terminate(run_id)
+
+        status = wait_for_run(
+            instance,
+            run_id,
+            {DagsterRunStatus.CANCELED, DagsterRunStatus.FAILURE},
+            timeout=120,
+            fail_on_worker_failure=False,
+        )
+        assert status == DagsterRunStatus.CANCELED
+
+    wait_until(
+        lambda: not ray_jobs_for_run(rayjob_client, run_id),
+        timeout=120,
+        message=f"the RayJob of run {run_id} was not deleted",
+    )
+
+
+def test_kuberay_run_launcher_with_kuberay_executor_in_kubernetes(
+    postgres_storage: dict,
+    kuberay_launch_config: dict,
+    kuberay_launch_config_on_existing_cluster: dict,
+    run_worker_service_account: str,
+    rayjob_client: RayJobClient,
+):
+    """The run worker runs in a `RayJob` and launches each step in its own `RayJob`."""
+    launcher_config = copy.deepcopy(kuberay_launch_config)
+    head_pod_spec = launcher_config["ray_job"]["spec"]["ray_cluster_spec"]["head_group_spec"]["template"]["spec"]
+    # the run worker runs on the head node and creates RayJobs with this service account
+    head_pod_spec["serviceAccountName"] = run_worker_service_account
+
+    # inside the cluster, the executor uses the in-cluster config instead of the test's kubeconfig
+    executor_config = {
+        key: value
+        for key, value in kuberay_launch_config_on_existing_cluster.items()
+        if key not in ("kube_config", "kube_context")
+    }
+
+    with instance_in_kubernetes(postgres_storage, launcher_config) as instance:
+        launcher = instance.run_launcher
+        run_id = launch(instance, job_with_kuberay_executor, {"execution": {"config": {"kuberay": executor_config}}})
+
+        status = wait_for_run(instance, run_id, {DagsterRunStatus.SUCCESS, DagsterRunStatus.FAILURE}, timeout=600)
+        run = instance.get_run_by_id(run_id)
+        assert run is not None
+        assert status == DagsterRunStatus.SUCCESS, launcher.get_run_worker_debug_info(run)
+
+    step_keys = {
+        ray_job["metadata"]["labels"].get("dagster/step-key") for ray_job in ray_jobs_for_run(rayjob_client, run_id)
+    }
+    # one RayJob for the run, and one for each step
+    assert step_keys == {None, "produce", "consume"}

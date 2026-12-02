@@ -2,8 +2,11 @@ import json
 import os
 import socket
 import subprocess
+from typing import Any
 
 from pytest_kubernetes.providers import AClusterManager
+
+from dagster_ray.kuberay.client import RayJobClient
 
 
 def get_random_free_port():
@@ -74,3 +77,8 @@ def ray_client_server_logs(k8s: AClusterManager, namespace: str, cluster_name: s
         timeout=60,
     )
     return result.stdout or f"could not read the Ray Client server logs: {result.stderr}"
+
+
+def ray_jobs_for_run(client: RayJobClient, run_id: str) -> list[dict[str, Any]]:
+    """The `RayJob`s created for a Dagster run, found by their `dagster/run-id` label."""
+    return client.list(namespace=NAMESPACE, label_selector=f"dagster/run-id={run_id}").get("items", [])
