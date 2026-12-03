@@ -19,25 +19,25 @@ run_launcher:
     ray: ...
 ```
 
-`StringSource`, `IntSource` and `BoolSource` fields take a value or `{env: ENV_VAR}`.
+[`StringSource`][dagster.StringSource], [`IntSource`][dagster.IntSource] and [`BoolSource`][dagster.BoolSource] fields take a value or `{env: ENV_VAR}`.
 
 ## Top level { #top-level }
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| [`ray`](#ray) | `object` | [its fields' defaults](#ray) |  |
+| `ray` | [`object`](#ray) | [its fields' defaults](#ray) |  |
 
 ## `ray` { #ray }
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `address` | `StringSource | None` | `null` | The address of the Ray cluster to connect to. |
-| `metadata` | `dict[str, StringSource] | None` | `null` | Arbitrary metadata to store along with all jobs. New metadata specified per job will be merged with the global metadata provided here via a simple dict update. |
-| `headers` | `dict[str, Any] | None` | `null` | Headers to use when sending requests to the HTTP job server, used for cases like authentication to a remote cluster. |
-| `cookies` | `dict[str, Any] | None` | `null` | Cookies to use when sending requests to the HTTP job server. |
-| `runtime_env` | `dict[str, Any] | None` | `null` | The runtime environment to use. |
-| `num_cpus` | `float | None` | `null` | The number of CPUs to allocate. |
-| `num_gpus` | `float | None` | `null` | The number of GPUs to allocate. |
-| `memory` | `IntSource | None` | `null` | The amount of memory in bytes to allocate. |
-| `resources` | `dict[str, float] | None` | `null` | Custom resources to allocate. |
-| `env_vars` | `list[StringSource] | None` | `null` | A list of environment variables to inject into the Job. Each can be of the form KEY=VALUE or just KEY (in which case the value will be pulled from the current process). |
+| `address` | [`StringSource`][dagster.StringSource] \| [`None`][None] | `null` | The address of the Ray cluster to connect to. |
+| `metadata` | [`dict`][dict]\[[`str`][str], [`StringSource`][dagster.StringSource]\] \| [`None`][None] | `null` | Arbitrary metadata to store along with all jobs. New metadata specified per job will be merged with the global metadata provided here via a simple dict update. |
+| `headers` | [`dict`][dict]\[[`str`][str], [`Any`][typing.Any]\] \| [`None`][None] | `null` | Headers to use when sending requests to the HTTP job server, used for cases like authentication to a remote cluster. |
+| `cookies` | [`dict`][dict]\[[`str`][str], [`Any`][typing.Any]\] \| [`None`][None] | `null` | Cookies to use when sending requests to the HTTP job server. |
+| `runtime_env` | [`dict`][dict]\[[`str`][str], [`Any`][typing.Any]\] \| [`None`][None] | `null` | The runtime environment to use. |
+| `num_cpus` | [`float`][float] \| [`None`][None] | `null` | The number of CPUs to allocate. |
+| `num_gpus` | [`float`][float] \| [`None`][None] | `null` | The number of GPUs to allocate. |
+| `memory` | [`IntSource`][dagster.IntSource] \| [`None`][None] | `null` | The amount of memory in bytes to allocate. |
+| `resources` | [`dict`][dict]\[[`str`][str], [`float`][float]\] \| [`None`][None] | `null` | Custom resources to allocate. |
+| `env_vars` | [`list`][list]\[[`StringSource`][dagster.StringSource]\] \| [`None`][None] | `null` | A list of environment variables to inject into the Job. Each can be of the form KEY=VALUE or just KEY (in which case the value will be pulled from the current process). |

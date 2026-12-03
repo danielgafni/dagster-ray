@@ -25,10 +25,28 @@ import yaml
 PAGE_PREFIX = "config-"
 # defaults longer than this go into a collapsible block below their table
 MAX_INLINE_DEFAULT = 40
-# Dagster scalar types that also take `{env: VAR}`
+# Types link to their docs with autorefs, through the Python and Dagster inventories in mkdocs.yml. An identifier
+# missing from them fails the strict docs build.
+# Dagster scalar types that also take `{env: VAR}`, by the key of their scalar type
 SOURCE_TYPES = {"String": "StringSource", "Int": "IntSource", "Bool": "BoolSource"}
 SCALAR_NAMES = {"String": "str", "Int": "int", "Float": "float", "Bool": "bool"}
-SOURCE_NOTE = "`StringSource`, `IntSource` and `BoolSource` fields take a value or `{env: ENV_VAR}`."
+
+
+def _ref(name: str, identifier: str | None = None) -> str:
+    """`name` in code, linked to the docs of `identifier` (default: `name`)."""
+    return f"[`{name}`][{identifier or name}]"
+
+
+def _dagster_ref(name: str) -> str:
+    return _ref(name, f"dagster.{name}")
+
+
+SOURCE_NOTE = (
+    f"{_dagster_ref('StringSource')}, {_dagster_ref('IntSource')} and {_dagster_ref('BoolSource')} fields take a value "
+    "or `{env: ENV_VAR}`."
+)
+# separates the members of a union in a table cell, where a bare `|` would end the cell
+UNION = r" \| "
 
 
 @dataclass(frozen=True)
@@ -99,37 +117,42 @@ def _is_object(config_type: Any) -> bool:
 
 
 def render_type(config_type: Any, path: str) -> tuple[str, list[Section]]:
-    """A readable type, and the sections of the objects it contains."""
+    """A type as Markdown for a table cell, linked to its docs, and the sections of the objects it contains.
+
+    Objects link to their section on the page.
+    """
     from dagster._config import ConfigTypeKind as Kind
 
     kind = config_type.kind
     if kind == Kind.NONEABLE:
         inner, sections = render_type(config_type.inner_type, path)
-        return f"{inner} | None", sections
+        return f"{inner}{UNION}{_ref('None')}", sections
     if kind == Kind.ARRAY:
         inner, sections = render_type(config_type.inner_type, f"{path}[]")
-        return f"list[{inner}]", sections
+        return rf"{_ref('list')}\[{inner}\]", sections
     if kind == Kind.MAP:
         key, _ = render_type(config_type.key_type, path)
         value, sections = render_type(config_type.inner_type, f"{path}.<{config_type.key_label_name or 'key'}>")
-        return f"dict[{key}, {value}]", sections
+        return rf"{_ref('dict')}\[{key}, {value}\]", sections
     if kind == Kind.SCALAR_UNION:
         scalar, non_scalar = config_type.scalar_type, config_type.non_scalar_type
         if non_scalar.kind == Kind.SELECTOR and set(non_scalar.fields) == {"env"} and scalar.key in SOURCE_TYPES:
-            return SOURCE_TYPES[scalar.key], []
+            return _dagster_ref(SOURCE_TYPES[scalar.key]), []
         scalar_name, _ = render_type(scalar, path)
         non_scalar_name, sections = render_type(non_scalar, path)
-        return f"{scalar_name} | {non_scalar_name}", sections
+        return f"{scalar_name}{UNION}{non_scalar_name}", sections
     if kind == Kind.ENUM:
-        return " | ".join(json.dumps(value.config_value) for value in config_type.enum_values), []
+        return UNION.join(_code(json.dumps(value.config_value)) for value in config_type.enum_values), []
     if kind == Kind.SCALAR:
-        return SCALAR_NAMES.get(config_type.key, config_type.key), []
+        name = SCALAR_NAMES.get(config_type.key)
+        return (_ref(name) if name else _code(config_type.key)), []
     if kind == Kind.ANY:
-        return "Any", []
+        return _ref("Any", "typing.Any"), []
     if _is_object(config_type):
         if not config_type.fields:
-            return "{}", []
-        return "object", [Section(path, config_type)]
+            return _code("{}"), []
+        section = Section(path, config_type)
+        return f"[`object`](#{section.anchor})", [section]
     raise ValueError(f"unsupported config type kind {kind} at {path}")
 
 
@@ -166,9 +189,9 @@ def render_section(section: Section, root: bool) -> tuple[list[str], list[Sectio
     title = "Top level" if root else _code(section.path)
     lines = [f"## {title} {{ #{section.anchor} }}", ""]
     if section.config_type.kind == ConfigTypeKind.SELECTOR:
-        lines += ["Set exactly one of these fields.", ""]
+        lines += [f"A {_dagster_ref('Selector')}: set exactly one of these fields.", ""]
     elif section.config_type.kind == ConfigTypeKind.PERMISSIVE_SHAPE:
-        lines += ["Fields not listed here are accepted too.", ""]
+        lines += [f"A {_dagster_ref('Permissive')} object: fields not listed here are accepted too.", ""]
 
     lines += ["| Field | Type | Default | Description |", "|---|---|---|---|"]
     nested: list[Section] = []
@@ -177,8 +200,6 @@ def render_section(section: Section, root: bool) -> tuple[list[str], list[Sectio
         path = name if root else f"{section.path}.{name}"
         type_name, sections = render_type(field.config_type, path)
         nested += sections
-        # the field links to its own section, or to the first section in its type, e.g. of a list item
-        name_cell = f"[{_code(name)}](#{sections[0].anchor})" if sections else _code(name)
 
         if field.is_required:
             default_cell = "**required**"
@@ -200,7 +221,7 @@ def render_section(section: Section, root: bool) -> tuple[list[str], list[Sectio
                 long_defaults.append((name, default))
 
         description = " ".join((field.description or "").split())
-        lines.append(f"| {name_cell} | {_code(type_name)} | {default_cell} | {_escape_pipes(description)} |")
+        lines.append(f"| {_code(name)} | {type_name} | {default_cell} | {_escape_pipes(description)} |")
 
     for name, default in long_defaults:
         dumped = yaml.safe_dump(default, sort_keys=False, default_flow_style=False).rstrip()

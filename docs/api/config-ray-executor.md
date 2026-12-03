@@ -19,35 +19,35 @@ execution:
     tag_concurrency_limits: ...
 ```
 
-`StringSource`, `IntSource` and `BoolSource` fields take a value or `{env: ENV_VAR}`.
+[`StringSource`][dagster.StringSource], [`IntSource`][dagster.IntSource] and [`BoolSource`][dagster.BoolSource] fields take a value or `{env: ENV_VAR}`.
 
 ## Top level { #top-level }
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| [`ray`](#ray) | `object` | [its fields' defaults](#ray) |  |
-| [`retries`](#retries) | `object` | `{"enabled": {}}` | Whether retries are enabled or not. By default, retries are enabled. |
-| [`tag_concurrency_limits`](#tag_concurrency_limits-item) | `list[object]` |  | A set of limits that are applied to steps with particular tags. If a value is set, the limit is applied to only that key-value pair. If no value is set, the limit is applied across all values of that key. If the value is set to a dict with `applyLimitPerUniqueValue: true`, the limit will apply to the number of unique values for that key. Note that these limits are per run, not global. |
+| `ray` | [`object`](#ray) | [its fields' defaults](#ray) |  |
+| `retries` | [`object`](#retries) | `{"enabled": {}}` | Whether retries are enabled or not. By default, retries are enabled. |
+| `tag_concurrency_limits` | [`list`][list]\[[`object`](#tag_concurrency_limits-item)\] |  | A set of limits that are applied to steps with particular tags. If a value is set, the limit is applied to only that key-value pair. If no value is set, the limit is applied across all values of that key. If the value is set to a dict with `applyLimitPerUniqueValue: true`, the limit will apply to the number of unique values for that key. Note that these limits are per run, not global. |
 
 ## `ray` { #ray }
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `address` | `StringSource | None` | `null` | The address of the Ray cluster to connect to. |
-| `metadata` | `dict[str, StringSource] | None` | `null` | Arbitrary metadata to store along with all jobs. New metadata specified per job will be merged with the global metadata provided here via a simple dict update. |
-| `headers` | `dict[str, Any] | None` | `null` | Headers to use when sending requests to the HTTP job server, used for cases like authentication to a remote cluster. |
-| `cookies` | `dict[str, Any] | None` | `null` | Cookies to use when sending requests to the HTTP job server. |
-| `runtime_env` | `dict[str, Any] | None` | `null` | The runtime environment to use. |
-| `num_cpus` | `float | None` | `null` | The number of CPUs to allocate. |
-| `num_gpus` | `float | None` | `null` | The number of GPUs to allocate. |
-| `memory` | `IntSource | None` | `null` | The amount of memory in bytes to allocate. |
-| `resources` | `dict[str, float] | None` | `null` | Custom resources to allocate. |
-| `env_vars` | `list[StringSource] | None` | `null` | A list of environment variables to inject into the Job. Each can be of the form KEY=VALUE or just KEY (in which case the value will be pulled from the current process). |
-| `inherit_job_submission_client_from_ray_run_launcher` | `BoolSource | None` | `true` |  |
+| `address` | [`StringSource`][dagster.StringSource] \| [`None`][None] | `null` | The address of the Ray cluster to connect to. |
+| `metadata` | [`dict`][dict]\[[`str`][str], [`StringSource`][dagster.StringSource]\] \| [`None`][None] | `null` | Arbitrary metadata to store along with all jobs. New metadata specified per job will be merged with the global metadata provided here via a simple dict update. |
+| `headers` | [`dict`][dict]\[[`str`][str], [`Any`][typing.Any]\] \| [`None`][None] | `null` | Headers to use when sending requests to the HTTP job server, used for cases like authentication to a remote cluster. |
+| `cookies` | [`dict`][dict]\[[`str`][str], [`Any`][typing.Any]\] \| [`None`][None] | `null` | Cookies to use when sending requests to the HTTP job server. |
+| `runtime_env` | [`dict`][dict]\[[`str`][str], [`Any`][typing.Any]\] \| [`None`][None] | `null` | The runtime environment to use. |
+| `num_cpus` | [`float`][float] \| [`None`][None] | `null` | The number of CPUs to allocate. |
+| `num_gpus` | [`float`][float] \| [`None`][None] | `null` | The number of GPUs to allocate. |
+| `memory` | [`IntSource`][dagster.IntSource] \| [`None`][None] | `null` | The amount of memory in bytes to allocate. |
+| `resources` | [`dict`][dict]\[[`str`][str], [`float`][float]\] \| [`None`][None] | `null` | Custom resources to allocate. |
+| `env_vars` | [`list`][list]\[[`StringSource`][dagster.StringSource]\] \| [`None`][None] | `null` | A list of environment variables to inject into the Job. Each can be of the form KEY=VALUE or just KEY (in which case the value will be pulled from the current process). |
+| `inherit_job_submission_client_from_ray_run_launcher` | [`BoolSource`][dagster.BoolSource] \| [`None`][None] | `true` |  |
 
 ## `retries` { #retries }
 
-Set exactly one of these fields.
+A [`Selector`][dagster.Selector]: set exactly one of these fields.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
@@ -58,12 +58,12 @@ Set exactly one of these fields.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `key` | `str` | **required** |  |
-| [`value`](#tag_concurrency_limits-item.value) | `str | object` |  |  |
-| `limit` | `int` | **required** |  |
+| `key` | [`str`][str] | **required** |  |
+| `value` | [`str`][str] \| [`object`](#tag_concurrency_limits-item.value) |  |  |
+| `limit` | [`int`][int] | **required** |  |
 
 ## `tag_concurrency_limits[].value` { #tag_concurrency_limits-item.value }
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `applyLimitPerUniqueValue` | `bool` | **required** |  |
+| `applyLimitPerUniqueValue` | [`bool`][bool] | **required** |  |

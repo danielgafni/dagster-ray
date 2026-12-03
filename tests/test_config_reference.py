@@ -71,7 +71,10 @@ def test_page_structure(example_page: str) -> None:
     assert example_page.startswith('---\ntitle: "example Configuration"\n')
     assert "[`example`][tests.test_config_reference.example] executor configuration" in example_page
     assert "execution:\n  config:\n    example: ...\n    choice: ..." in example_page
-    assert "`StringSource`, `IntSource` and `BoolSource` fields take a value or `{env: ENV_VAR}`." in example_page
+    assert (
+        "[`StringSource`][dagster.StringSource], [`IntSource`][dagster.IntSource] and "
+        "[`BoolSource`][dagster.BoolSource] fields take a value or `{env: ENV_VAR}`."
+    ) in example_page
     # a section per object, after the one linking to it
     headings = [line for line in example_page.splitlines() if line.startswith("## ")]
     assert headings == [
@@ -85,32 +88,34 @@ def test_page_structure(example_page: str) -> None:
     ]
 
 
+# types link to Python's and Dagster's docs through the inventories in mkdocs.yml, and objects to their section
+NONE = "[`None`][None]"
+STRING_SOURCE = "[`StringSource`][dagster.StringSource]"
+
+
 def test_field_rows(example_page: str) -> None:
     rows = {line.split(" | ")[0]: line for line in example_page.splitlines() if line.startswith("| ")}
 
     # pipes outside code would split the cell; inside code, tables keep them
     assert rows["| `name`"] == (
-        "| `name` | `StringSource` | **required** | A name, `a | b` in code, or c \\| d outside. |"
+        f"| `name` | {STRING_SOURCE} | **required** | A name, `a | b` in code, or c \\| d outside. |"
     )
     # Dagster makes a `dg.Config` field with a default `Noneable`: null means the default
-    assert rows["| `mode`"] == '| `mode` | `StringSource | None` | `"fast"` |  |'
-    assert rows["| [`nested`](#example.nested)"].startswith(
-        '| [`nested`](#example.nested) | `object` | `{"flag": true}` |'
-    )
-    assert rows["| [`optional`](#example.optional)"].startswith(
-        "| [`optional`](#example.optional) | `object | None` | `null` |"
-    )
-    assert rows["| [`items`](#example.items-item)"].startswith(
-        "| [`items`](#example.items-item) | `list[object] | None` | `[]` |"
+    assert rows["| `mode`"] == f'| `mode` | {STRING_SOURCE} \\| {NONE} | `"fast"` |  |'
+    assert rows["| `nested`"].startswith('| `nested` | [`object`](#example.nested) | `{"flag": true}` |')
+    assert rows["| `optional`"].startswith(f"| `optional` | [`object`](#example.optional) \\| {NONE} | `null` |")
+    assert rows["| `items`"].startswith(
+        f"| `items` | [`list`][list]\\[[`object`](#example.items-item)\\] \\| {NONE} | `[]` |"
     )
     # pydantic's default_factory has no Dagster default, but builds the object from its fields' defaults
-    assert rows["| [`created`](#example.created)"].startswith(
-        "| [`created`](#example.created) | `object | None` | [its fields' defaults](#example.created) |"
+    assert rows["| `created`"].startswith(
+        f"| `created` | [`object`](#example.created) \\| {NONE} | [its fields' defaults](#example.created) |"
     )
-    assert "| [`choice`](#choice) | `object` | **required** |" in rows["| [`choice`](#choice)"]
-    assert "Set exactly one of these fields." in example_page
+    assert rows["| `choice`"].startswith("| `choice` | [`object`](#choice) | **required** |")
+    assert rows["| `a`"].startswith("| `a` | [`int`][int] | **required** |")
+    assert "A [`Selector`][dagster.Selector]: set exactly one of these fields." in example_page
 
 
 def test_long_defaults_are_collapsed(example_page: str) -> None:
-    assert "| `labels` | `dict[str, StringSource] | None` | see below |" in example_page
+    assert f"| `labels` | [`dict`][dict]\\[[`str`][str], {STRING_SOURCE}\\] \\| {NONE} | see below |" in example_page
     assert f'??? note "Default of `labels`"\n\n    ```yaml\n    a: {"b" * 50}\n    ```' in example_page
