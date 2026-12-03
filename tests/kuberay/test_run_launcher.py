@@ -149,6 +149,26 @@ def wait_for_run(
     )
 
 
+def run_failure_report(instance: dg.DagsterInstance, run: dg.DagsterRun) -> str:
+    """Why a run failed: its failure events with their errors, then the run worker's debug info.
+
+    The worker's `RayJob` status alone says nothing about a failed step.
+    """
+    lines = []
+    for entry in instance.all_logs(run.run_id):
+        event = entry.dagster_event
+        if event is None or event.event_type_value not in ("STEP_FAILURE", "RUN_FAILURE", "ENGINE_EVENT"):
+            continue
+        data = event.event_specific_data
+        error = getattr(data, "error", None)
+        if event.event_type_value == "ENGINE_EVENT" and error is None:
+            continue
+        lines.append(f"{event.event_type_value} {event.step_key or ''}: {event.message}")
+        if error is not None:
+            lines.append(error.to_string())
+    return "\n".join([*lines, instance.run_launcher.get_run_worker_debug_info(run) or ""])
+
+
 def test_get_ray_job_name_fits_kuberay_limit():
     run_id = "b8f9c1f4-2e5d-4b8a-9f3e-6a1d2c3b4e5f"
     assert get_ray_job_name(run_id) == "dagster-run-b8f9c1f4-2e5d-4b8a-9f3e"
@@ -222,13 +242,12 @@ def wait_until(condition: Callable[[], bool], timeout: float, message: str) -> N
 
 def test_kuberay_run_launcher_in_kubernetes(postgres_storage: dict, kuberay_launch_config: dict):
     with instance_in_kubernetes(postgres_storage, kuberay_launch_config) as instance:
-        launcher = instance.run_launcher
         run_id = launch(instance, message_job, {"ops": {"check_message": {"config": {"message": SHELL_SENSITIVE}}}})
 
         status = wait_for_run(instance, run_id, {DagsterRunStatus.SUCCESS, DagsterRunStatus.FAILURE}, timeout=600)
         run = instance.get_run_by_id(run_id)
         assert run is not None
-        assert status == DagsterRunStatus.SUCCESS, launcher.get_run_worker_debug_info(run)
+        assert status == DagsterRunStatus.SUCCESS, run_failure_report(instance, run)
 
 
 def test_kuberay_run_launcher_failure_in_kubernetes(
@@ -299,13 +318,12 @@ def test_kuberay_run_launcher_with_kuberay_executor_in_kubernetes(
     }
 
     with instance_in_kubernetes(postgres_storage, launcher_config) as instance:
-        launcher = instance.run_launcher
         run_id = launch(instance, job_with_kuberay_executor, {"execution": {"config": {"kuberay": executor_config}}})
 
         status = wait_for_run(instance, run_id, {DagsterRunStatus.SUCCESS, DagsterRunStatus.FAILURE}, timeout=600)
         run = instance.get_run_by_id(run_id)
         assert run is not None
-        assert status == DagsterRunStatus.SUCCESS, launcher.get_run_worker_debug_info(run)
+        assert status == DagsterRunStatus.SUCCESS, run_failure_report(instance, run)
 
     step_keys = {
         ray_job["metadata"]["labels"].get("dagster/step-key") for ray_job in ray_jobs_for_run(rayjob_client, run_id)
