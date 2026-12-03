@@ -181,6 +181,22 @@ def run_failure_report(instance: dg.DagsterInstance, run: dg.DagsterRun, rayjob_
                     terminated = status.last_state.terminated if status.last_state else None
                     last = f" last terminated: {terminated.reason} at {terminated.finished_at}" if terminated else ""
                     lines.append(f"Ray pod {pod.metadata.name}/{status.name}: restarts={status.restart_count}{last}")
+                    if status.restart_count:
+                        try:
+                            previous_logs = core_api.read_namespaced_pod_log(
+                                pod.metadata.name,
+                                RAYJOB_NAMESPACE,
+                                container=status.name,
+                                previous=True,
+                                tail_lines=100,
+                            )
+                            lines.append(f"Logs before the restart:\n{previous_logs}")
+                        except Exception as e:
+                            lines.append(f"could not read the logs before the restart: {e}")
+
+    # the kernel's OOM kills name the killed process
+    for event in core_api.list_event_for_all_namespaces(field_selector="reason=OOMKilling").items:
+        lines.append(f"{event.last_timestamp} OOMKilling {event.involved_object.name}: {event.message}")
         for pod in core_api.list_namespaced_pod(RAYJOB_NAMESPACE, label_selector=f"job-name={name}").items:
             restarts = [status.restart_count for status in pod.status.container_statuses or []]
             lines.append(f"Submitter pod {pod.metadata.name}: phase={pod.status.phase} restarts={restarts}")
