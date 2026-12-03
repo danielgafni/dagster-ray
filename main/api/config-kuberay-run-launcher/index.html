@@ -1573,7 +1573,7 @@
 <td><code>spec</code></td>
 <td><a href="#kuberay.ray_job.spec"><code>object</code></a></td>
 <td><a href="#kuberay.ray_job.spec">its fields' defaults</a></td>
-<td><a href="https://ray-project.github.io/kuberay/reference/api/#rayjobspec">RayJob spec</a> configuration options. A few sensible defaults are provided for convenience. Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either <code>snake_case</code> or <code>camelCase</code>. See <a href="../../tutorial/kuberay/#extra-spec-fields">Extra Spec Fields</a>.</td>
+<td><a href="https://kuberay-project.github.io/kuberay/reference/api/#rayjobspec">RayJob spec</a> configuration options. A few sensible defaults are provided for convenience. Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either <code>snake_case</code> or <code>camelCase</code>. See <a href="../../tutorial/kuberay/#extra-spec-fields">Extra Spec Fields</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -1781,31 +1781,31 @@
 <td><code>upgrade_strategy</code></td>
 <td><a href="#kuberay.ray_job.spec.ray_cluster_spec.upgrade_strategy"><code>object</code></a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/constants.html#None"><code>None</code></a></td>
 <td><code>null</code></td>
-<td>Scaling policy used when upgrading the <code>RayCluster</code>. See <a href="https://ray-project.github.io/kuberay/reference/api/#rayclusterupgradestrategy">RayClusterUpgradeStrategy</a>. Requires KubeRay 1.6.0: older operators prune the field without an error.</td>
+<td>Scaling policy used when upgrading the <code>RayCluster</code>. See <a href="https://kuberay-project.github.io/kuberay/reference/api/#rayclusterupgradestrategy">RayClusterUpgradeStrategy</a>. Requires KubeRay 1.6.0: older operators prune the field without an error.</td>
 </tr>
 <tr>
 <td><code>tls_options</code></td>
 <td><a href="#kuberay.ray_job.spec.ray_cluster_spec.tls_options"><code>object</code></a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/constants.html#None"><code>None</code></a></td>
 <td><code>null</code></td>
-<td>Mutual TLS settings for the <code>RayCluster</code>. See <a href="https://ray-project.github.io/kuberay/reference/api/#tlsoptions">TLSOptions</a>.</td>
+<td>Mutual TLS settings for the <code>RayCluster</code>. See <a href="https://kuberay-project.github.io/kuberay/reference/api/#tlsoptions">TLSOptions</a>.</td>
 </tr>
 <tr>
 <td><code>network_policy</code></td>
 <td><a href="#kuberay.ray_job.spec.ray_cluster_spec.network_policy"><code>object</code></a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/constants.html#None"><code>None</code></a></td>
 <td><code>null</code></td>
-<td>Network isolation settings for the <code>RayCluster</code>. See <a href="https://ray-project.github.io/kuberay/reference/api/#networkpolicyconfig">NetworkPolicyConfig</a>.</td>
+<td>Network isolation settings for the <code>RayCluster</code>. See <a href="https://kuberay-project.github.io/kuberay/reference/api/#networkpolicyconfig">NetworkPolicyConfig</a>.</td>
 </tr>
 <tr>
 <td><code>history_server_options</code></td>
 <td><a href="#kuberay.ray_job.spec.ray_cluster_spec.history_server_options"><code>object</code></a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/constants.html#None"><code>None</code></a></td>
 <td><code>null</code></td>
-<td>History server collector sidecar settings for the <code>RayCluster</code>. See <a href="https://ray-project.github.io/kuberay/reference/api/#historyserveroptions">HistoryServerOptions</a>.</td>
+<td>History server collector sidecar settings for the <code>RayCluster</code>. See <a href="https://kuberay-project.github.io/kuberay/reference/api/#historyserveroptions">HistoryServerOptions</a>.</td>
 </tr>
 <tr>
 <td><code>idle_termination_options</code></td>
 <td><a href="#kuberay.ray_job.spec.ray_cluster_spec.idle_termination_options"><code>object</code></a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/constants.html#None"><code>None</code></a></td>
 <td><code>null</code></td>
-<td>Suspend or delete the <code>RayCluster</code> once no Ray driver has been connected for a while. See <a href="https://ray-project.github.io/kuberay/reference/api/#idleterminationoptions">IdleTerminationOptions</a>. Requires KubeRay 1.8.0: older operators prune the field without an error.</td>
+<td>Suspend or delete the <code>RayCluster</code> once no Ray driver has been connected for a while. See <a href="https://kuberay-project.github.io/kuberay/reference/api/#idleterminationoptions">IdleTerminationOptions</a>. Requires KubeRay 1.8.0: older operators prune the field without an error.</td>
 </tr>
 </tbody>
 </table>
