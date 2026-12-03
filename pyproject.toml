@@ -78,6 +78,8 @@ dev = [
     "prek>=0.3.6",
     "dagger-pytest-otel>=0.3.1",
     "dagster-postgres>=0.28.0",
+    # scripts/config_reference.py, the docs' griffe extension that tests/test_config_reference.py tests
+    "griffe>=1.14.0",
 ]
 docs = [
     # Python 3.11+ only; the docs build doesn't run on 3.10

@@ -42,10 +42,13 @@ class RayExecutorConfig(RayExecutionConfig, RayJobSubmissionClientConfig):
     inherit_job_submission_client_from_ray_run_launcher: bool = True
 
 
-_RAY_CONFIG_SCHEMA = RayExecutorConfig.to_config_schema().as_field()
+_RAY_CONFIG_SCHEMA = dg.Field(
+    RayExecutorConfig.to_config_schema().as_field().config_type,
+    description="The Ray cluster to submit the steps to, and the runtime environment and resources of their Ray jobs.",
+)
 
 _RAY_EXECUTOR_CONFIG_SCHEMA = merge_dicts(
-    {"ray": _RAY_CONFIG_SCHEMA},  # type: ignore
+    {"ray": _RAY_CONFIG_SCHEMA},
     {"retries": get_retries_config(), "tag_concurrency_limits": get_tag_concurrency_limits_config()},
 )
 
@@ -68,11 +71,11 @@ def ray_executor(init_context: InitExecutorContext) -> Executor:
         import dagster as dg
         from dagster_ray import ray_executor
 
-        ray_executor = ray_executor.configured(
-            {"address": EnvVar("RAY_ADDRESS"), "runtime_env": {"pip": ["polars"]}}
+        executor = ray_executor.configured(
+            {"ray": {"address": dg.EnvVar("RAY_ADDRESS"), "runtime_env": {"pip": ["polars"]}}}
         )
 
-        defs = dg.Definitions(..., executor=ray_executor])
+        defs = dg.Definitions(..., executor=executor)
         ```
 
     Individual steps can override `runtime_env`, `num_cpus`, `num_gpus`, `memory` and `resources` with the `dagster-ray/config` op tag. The tag is deep-merged into the executor config and takes precedence: nested dictionaries are merged, lists and other values are replaced. Other keys in the tag are ignored.

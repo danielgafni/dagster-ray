@@ -26,7 +26,12 @@ from dagster_ray.kuberay.client.rayjob.client import describe_ray_job_failure
 from dagster_ray.kuberay.configs import KubeRayLaunchConfig, RayJobLaunchConfig
 
 _KUBERAY_EXECUTOR_CONFIG_SCHEMA = merge_dicts(
-    {"kuberay": KubeRayLaunchConfig.to_config_schema().as_field()},  # type: ignore
+    {
+        "kuberay": dg.Field(
+            KubeRayLaunchConfig.to_config_schema().as_field().config_type,
+            description="The `RayJob` of each step: its manifest, image, runtime environment and resources.",
+        )
+    },
     {"retries": get_retries_config(), "tag_concurrency_limits": get_tag_concurrency_limits_config()},
 )
 
