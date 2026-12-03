@@ -268,6 +268,7 @@ class KubeRayCluster(BaseKubeRayResource):
                 labels=labels,
                 annotations=annotations,
                 env_vars=self.get_env_vars_to_inject(),
+                ray_start_params=self.get_ray_start_params_to_inject(),
             )
 
             k8s_manifest["metadata"]["name"] = self.name

@@ -10,6 +10,7 @@ import dagster as dg
 import pytest
 from pydantic import ValidationError
 
+from dagster_ray.kuberay import KubeRayCluster, KubeRayInteractiveJob
 from dagster_ray.kuberay.client.rayjob.client import (
     FAILED_JOB_DEPLOYMENT_STATUSES,
     format_job_deployment_failure,
@@ -857,3 +858,35 @@ def test_wait_until_deployment_ready_times_out_with_the_last_status() -> None:
     client = _rayjob_client_with_statuses([{"jobDeploymentStatus": "Initializing"}])
     with pytest.raises(TimeoutError, match="Initializing"):
         client.wait_until_deployment_ready("my-job", "my-ns", timeout=0.3, poll_interval=0.1)
+
+
+def test_ray_start_params_are_injected_into_every_group():
+    spec = RayClusterSpec(
+        head_group_spec={**DEFAULT_HEAD_GROUP_SPEC, "rayStartParams": {"ray-debugger-external": "false"}},
+    )
+
+    manifest = spec.to_k8s(image=IMAGE, ray_start_params={"ray-debugger-external": "true", "num-cpus": "0"})
+
+    # values set in the group spec take precedence
+    assert manifest["headGroupSpec"]["rayStartParams"] == {"ray-debugger-external": "false", "num-cpus": "0"}
+    for group in manifest["workerGroupSpecs"]:
+        assert group["rayStartParams"] == {"ray-debugger-external": "true", "num-cpus": "0"}
+
+    # the config itself is left alone
+    assert spec.head_group_spec["rayStartParams"] == {"ray-debugger-external": "false"}
+
+
+def test_ray_start_params_are_injected_into_rayjob():
+    manifest = RayJobConfig().to_k8s(image=IMAGE, ray_start_params={"ray-debugger-external": "true"})
+
+    cluster_spec = manifest["spec"]["rayClusterSpec"]
+    for group in [cluster_spec["headGroupSpec"], *cluster_spec["workerGroupSpecs"]]:
+        assert group["rayStartParams"] == {"ray-debugger-external": "true"}
+
+
+@pytest.mark.parametrize("resource_type", [KubeRayCluster, KubeRayInteractiveJob])
+def test_legacy_debugger_sets_ray_debugger_external(resource_type: type[KubeRayCluster | KubeRayInteractiveJob]):
+    assert resource_type().get_ray_start_params_to_inject() == {}
+    assert resource_type(enable_legacy_debugger=True).get_ray_start_params_to_inject() == {
+        "ray-debugger-external": "true"
+    }

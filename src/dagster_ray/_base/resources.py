@@ -96,7 +96,7 @@ class RayResource(dg.ConfigurableResource, ABC):
     )
     enable_legacy_debugger: bool = Field(
         default=False,
-        description="Enable legacy debugger: inject `RAY_DEBUG=legacy` into the Ray cluster configuration. Learn more: [KubeRay docs](https://docs.ray.io/en/latest/ray-observability/user-guides/debug-apps/ray-debugging.html#using-the-ray-debugger)",
+        description="Enable legacy debugger: inject `RAY_DEBUG=legacy` into the Ray cluster configuration. KubeRay resources also set `rayStartParams.ray-debugger-external: 'true'` on every group, unless the group already sets it, so `ray debug` can reach breakpoints on other pods. Learn more: [KubeRay docs](https://docs.ray.io/en/latest/ray-observability/user-guides/debug-apps/ray-debugging.html#using-the-ray-debugger)",
     )
 
     _name: str | None = PrivateAttr(default=None)

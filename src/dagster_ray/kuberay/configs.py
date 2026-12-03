@@ -431,6 +431,7 @@ class RayClusterSpec(dg.PermissiveConfig):
         *,
         image: str | None = None,  # is injected into headgroup and workergroups, unless already specified there
         env_vars: Mapping[str, str] | None = None,
+        ray_start_params: Mapping[str, str] | None = None,  # added to every group, unless already specified there
     ) -> dict[str, Any]:
         """Convert into Kubernetes manifests in camelCase format and inject additional information"""
 
@@ -457,6 +458,9 @@ class RayClusterSpec(dg.PermissiveConfig):
 
             for container in group_spec["template"]["spec"]["containers"]:
                 container["env"] = container.get("env", []) + k8s_env_vars
+
+            if ray_start_params:
+                group_spec["rayStartParams"] = {**ray_start_params, **(group_spec.get("rayStartParams") or {})}
 
         update_group_spec(head_group_spec)
         for worker_group_spec in worker_group_specs:
@@ -510,6 +514,7 @@ class RayClusterConfig(dg.Config):
         labels: Mapping[str, str] | None = None,
         annotations: Mapping[str, str] | None = None,
         env_vars: Mapping[str, str] | None = None,
+        ray_start_params: Mapping[str, str] | None = None,  # added to every group, unless already specified there
     ) -> dict[str, Any]:
         """Convert into Kubernetes manifests in camelCase format and inject additional information"""
 
@@ -526,7 +531,7 @@ class RayClusterConfig(dg.Config):
                     "annotations": {**self.metadata.get("annotations", {}), **annotations},
                 }
             ),
-            "spec": self.spec.to_k8s(image=image, env_vars=env_vars),
+            "spec": self.spec.to_k8s(image=image, env_vars=env_vars, ray_start_params=ray_start_params),
         }
 
 
@@ -606,6 +611,7 @@ class RayJobSpec(dg.PermissiveConfig):
         *,
         image: str | None = None,  # is injected into headgroup and workergroups, unless already specified there
         env_vars: Mapping[str, str] | None = None,
+        ray_start_params: Mapping[str, str] | None = None,  # added to every group, unless already specified there
     ) -> dict[str, Any]:
         """Convert into Kubernetes manifests in camelCase format and inject additional information"""
         return merge_extra_k8s_fields(
@@ -629,7 +635,9 @@ class RayJobSpec(dg.PermissiveConfig):
                     "ttlSecondsAfterFinished": self.ttl_seconds_after_finished,
                     "shutdownAfterJobFinishes": self.shutdown_after_job_finishes,
                     "suspend": self.suspend,
-                    "rayClusterSpec": self.ray_cluster_spec.to_k8s(image=image, env_vars=env_vars)
+                    "rayClusterSpec": self.ray_cluster_spec.to_k8s(
+                        image=image, env_vars=env_vars, ray_start_params=ray_start_params
+                    )
                     if self.ray_cluster_spec is not None
                     else None,
                 }
@@ -658,6 +666,7 @@ class RayJobConfig(dg.Config):
         labels: Mapping[str, str] | None = None,
         annotations: Mapping[str, str] | None = None,
         env_vars: Mapping[str, str] | None = None,
+        ray_start_params: Mapping[str, str] | None = None,  # added to every group, unless already specified there
     ) -> dict[str, Any]:
         """Convert into Kubernetes manifests in camelCase format and inject additional information"""
 
@@ -677,6 +686,7 @@ class RayJobConfig(dg.Config):
             "spec": self.spec.to_k8s(
                 image=image,
                 env_vars=env_vars,
+                ray_start_params=ray_start_params,
             ),
         }
 
