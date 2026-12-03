@@ -42,7 +42,9 @@ class KuberayCluster:
 
     @function
     def name(self) -> str:
-        # the k3s module keys its state volumes by name, so concurrent clusters on one engine need distinct names
+        # the k3s module keys its config and state cache volumes by name, and every server start regenerates the
+        # certificates and the kubeconfig in them, so concurrent clusters on one engine need distinct names:
+        # otherwise a test run gets the kubeconfig of another run's cluster and the API server returns 401
         name = f"kuberay{self.version}-k8s{self.kubernetes_version}"
         return f"{name}-{self.instance}" if self.instance else name
 

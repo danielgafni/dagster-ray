@@ -1,4 +1,5 @@
 import asyncio
+import uuid
 from collections.abc import Awaitable
 
 from dagger import field, function, object_type
@@ -55,8 +56,12 @@ class TestJob:
 
     @function
     def kuberay(self) -> KuberayCluster:
+        # the same check for two commits (e.g. two pull requests) can run on one engine at the same time, so the
+        # instance must be unique per run, not just per version combination
         return KuberayCluster(
-            version=self.kuberay_version, kubernetes_version=self.kubernetes_version, instance=self.key()
+            version=self.kuberay_version,
+            kubernetes_version=self.kubernetes_version,
+            instance=f"{self.key()}-{uuid.uuid4().hex[:8]}",
         )
 
     def _runner(self) -> Container:
