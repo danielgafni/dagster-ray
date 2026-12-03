@@ -532,6 +532,34 @@ For all options, see [`KubeRayLaunchConfig`](../api/kuberay.md#dagster_ray.kuber
 
 KubeRay keeps a `RayJob` after it finishes. To delete finished `RayJob`s, configure a [deletion strategy](#deletion-strategy).
 
+### Debugging Failed Run Workers
+
+When run monitoring finds a failed run worker, Dagster shows the run launcher's debug information. Besides the `RayJob` status, it describes the pods behind the `RayJob`:
+
+- each container of the `RayCluster`'s pods, with its restarts, its last termination reason (such as `OOMKilled`), and its logs from before the last restart
+- the submitter pods, with the end of their logs. In `K8sJobMode` the submitter follows the Ray job, so its logs include the run worker's output.
+
+A restarted Ray head loses its Ray jobs. KubeRay's submitter then submits the run worker again, and Dagster fails the run because a second run worker started. The debug information says when the Ray head restarted.
+
+Describing the pods needs `get` and `list` on `pods` and `get` on `pods/log` in the `RayJob`'s namespace. Without them, the debug information says which permission is missing.
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dagster-ray-run-launcher
+rules:
+  - apiGroups: ["ray.io"]
+    resources: ["rayjobs"]
+    verbs: ["create", "get", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+```
+
 ## Custom Host Resolution
 
 By default, KubeRay resources resolve the Ray head address as an in-cluster FQDN (`<service>.<namespace>.svc.cluster.local`). Override the [`resolve_hostname`][dagster_ray.kuberay.resources.base.BaseKubeRayResource.resolve_hostname] method to customize this, for example when connecting across clusters or through a custom DNS:
