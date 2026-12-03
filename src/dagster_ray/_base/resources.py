@@ -11,7 +11,7 @@ import dagster as dg
 from pydantic import Field, PrivateAttr
 
 # yes, `python-client` is actually the KubeRay package name
-# https://github.com/ray-project/kuberay/issues/2078
+# https://github.com/kuberay-project/kuberay/issues/2078
 from requests.exceptions import ConnectionError
 from tenacity import retry, retry_if_exception_type, stop_after_delay
 from typing_extensions import Self

@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :hammer_and_wrench: Other Improvements
 
 - test kuberay_executor and KubeRayRunLauncher in Kubernetes ([#404](https://github.com/danielgafni/dagster-ray/pull/404) by [@danielgafni](https://github.com/danielgafni))
-- update dependency uv_build to >=0.13.6,<0.14.0 ([#399](https://github.com/danielgafni/dagster-ray/pull/399) by [@renovate[bot]](https://github.com/renovate[bot]))
+- update dependency uv_build to >=0.13.6,<0.14.0 ([#399](https://github.com/danielgafni/dagster-ray/pull/399) by [@renovate[bot]](https://github.com/apps/renovate))
 
 ## v0.4.8 (22-10-2026)
 
@@ -66,8 +66,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - release v0.4.6 ([#376](https://github.com/danielgafni/dagster-ray/pull/376) by [@danielgafni](https://github.com/danielgafni))
 - add devenv profiles for different Python versions ([#367](https://github.com/danielgafni/dagster-ray/pull/367) by [@danielgafni](https://github.com/danielgafni))
 - init dagger ([#365](https://github.com/danielgafni/dagster-ray/pull/365) by [@danielgafni](https://github.com/danielgafni))
-- update ghcr.io/astral-sh/uv docker tag to v0.11.31 ([#361](https://github.com/danielgafni/dagster-ray/pull/361) by [@renovate[bot]](https://github.com/renovate[bot]))
-- update dependency astral-sh/uv to v0.11.28 ([#360](https://github.com/danielgafni/dagster-ray/pull/360) by [@renovate[bot]](https://github.com/renovate[bot]))
+- update ghcr.io/astral-sh/uv docker tag to v0.11.31 ([#361](https://github.com/danielgafni/dagster-ray/pull/361) by [@renovate[bot]](https://github.com/apps/renovate))
+- update dependency astral-sh/uv to v0.11.28 ([#360](https://github.com/danielgafni/dagster-ray/pull/360) by [@renovate[bot]](https://github.com/apps/renovate))
 - upgrade zensical to 0.0.37 ([#363](https://github.com/danielgafni/dagster-ray/pull/363) by [@danielgafni](https://github.com/danielgafni))
 - enable uv integration in devenv ([#362](https://github.com/danielgafni/dagster-ray/pull/362) by [@danielgafni](https://github.com/danielgafni))
 
@@ -84,10 +84,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :hammer_and_wrench: Other Improvements
 
 - release v0.4.5 ([#359](https://github.com/danielgafni/dagster-ray/pull/359) by [@danielgafni](https://github.com/danielgafni))
-- update dependency astral-sh/uv to v0.11.16 ([#352](https://github.com/danielgafni/dagster-ray/pull/352) by [@renovate[bot]](https://github.com/renovate[bot]))
-- update ghcr.io/astral-sh/uv docker tag to v0.11.8 ([#357](https://github.com/danielgafni/dagster-ray/pull/357) by [@renovate[bot]](https://github.com/renovate[bot]))
-- update softprops/action-gh-release action to v2.6.2 ([#358](https://github.com/danielgafni/dagster-ray/pull/358) by [@renovate[bot]](https://github.com/renovate[bot]))
-- update ghcr.io/astral-sh/uv docker tag to v0.11.6 ([#353](https://github.com/danielgafni/dagster-ray/pull/353) by [@renovate[bot]](https://github.com/renovate[bot]))
+- update dependency astral-sh/uv to v0.11.16 ([#352](https://github.com/danielgafni/dagster-ray/pull/352) by [@renovate[bot]](https://github.com/apps/renovate))
+- update ghcr.io/astral-sh/uv docker tag to v0.11.8 ([#357](https://github.com/danielgafni/dagster-ray/pull/357) by [@renovate[bot]](https://github.com/apps/renovate))
+- update softprops/action-gh-release action to v2.6.2 ([#358](https://github.com/danielgafni/dagster-ray/pull/358) by [@renovate[bot]](https://github.com/apps/renovate))
+- update ghcr.io/astral-sh/uv docker tag to v0.11.6 ([#353](https://github.com/danielgafni/dagster-ray/pull/353) by [@renovate[bot]](https://github.com/apps/renovate))
 - switch to devenv ([#350](https://github.com/danielgafni/dagster-ray/pull/350) by [@danielgafni](https://github.com/danielgafni))
 - change default branch to `main` (by [@danielgafni](https://github.com/danielgafni))
 

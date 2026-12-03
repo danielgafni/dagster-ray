@@ -96,7 +96,7 @@ MIN_RAY_VERSION_FOR_IDLE_TERMINATION = "2.60.0"
 
 
 class AuthOptions(dg.PermissiveConfig):
-    """[AuthOptions](https://ray-project.github.io/kuberay/reference/api/#authoptions) for the Ray cluster.
+    """[AuthOptions](https://kuberay-project.github.io/kuberay/reference/api/#authoptions) for the Ray cluster.
 
     Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
     """
@@ -134,7 +134,7 @@ class AuthOptions(dg.PermissiveConfig):
 
 
 class RayClusterUpgradeStrategy(dg.PermissiveConfig):
-    """[RayClusterUpgradeStrategy](https://ray-project.github.io/kuberay/reference/api/#rayclusterupgradestrategy) for the Ray cluster.
+    """[RayClusterUpgradeStrategy](https://kuberay-project.github.io/kuberay/reference/api/#rayclusterupgradestrategy) for the Ray cluster.
 
     Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
     """
@@ -149,7 +149,7 @@ class RayClusterUpgradeStrategy(dg.PermissiveConfig):
 
 
 class TLSOptions(dg.PermissiveConfig):
-    """[TLSOptions](https://ray-project.github.io/kuberay/reference/api/#tlsoptions) for the Ray cluster.
+    """[TLSOptions](https://kuberay-project.github.io/kuberay/reference/api/#tlsoptions) for the Ray cluster.
 
     !!! warning "Alpha in KubeRay 1.7.0"
         Requires the operator's TLS feature gate, cert-manager, and Ray 2.55.1 or later.
@@ -169,7 +169,7 @@ class TLSOptions(dg.PermissiveConfig):
 
 
 class NetworkPolicyConfig(dg.PermissiveConfig):
-    """[NetworkPolicyConfig](https://ray-project.github.io/kuberay/reference/api/#networkpolicyconfig) for the Ray cluster.
+    """[NetworkPolicyConfig](https://kuberay-project.github.io/kuberay/reference/api/#networkpolicyconfig) for the Ray cluster.
 
     !!! warning "Alpha in KubeRay 1.7.0"
         Requires the operator's network policy feature gate.
@@ -211,7 +211,7 @@ class NetworkPolicyConfig(dg.PermissiveConfig):
 
 
 class CollectorOptions(dg.PermissiveConfig):
-    """[CollectorOptions](https://ray-project.github.io/kuberay/reference/api/#collectoroptions) for the history server collector sidecar.
+    """[CollectorOptions](https://kuberay-project.github.io/kuberay/reference/api/#collectoroptions) for the history server collector sidecar.
 
     Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
     """
@@ -245,7 +245,7 @@ class CollectorOptions(dg.PermissiveConfig):
 
 
 class HistoryServerOptions(dg.PermissiveConfig):
-    """[HistoryServerOptions](https://ray-project.github.io/kuberay/reference/api/#historyserveroptions) for the Ray cluster.
+    """[HistoryServerOptions](https://kuberay-project.github.io/kuberay/reference/api/#historyserveroptions) for the Ray cluster.
 
     !!! warning "Alpha in KubeRay 1.7.0"
         Requires the operator's history server feature gate.
@@ -272,7 +272,7 @@ class HistoryServerOptions(dg.PermissiveConfig):
 
 
 class IdleTerminationOptions(dg.PermissiveConfig):
-    """[IdleTerminationOptions](https://ray-project.github.io/kuberay/reference/api/#idleterminationoptions) for the Ray cluster.
+    """[IdleTerminationOptions](https://kuberay-project.github.io/kuberay/reference/api/#idleterminationoptions) for the Ray cluster.
 
     Once no Ray driver has been connected for `timeout_seconds`, the Ray Autoscaler suspends or deletes the `RayCluster`. A Dagster step connected to the cluster counts as a driver.
 
@@ -306,7 +306,7 @@ def _head_container_env(head_group_spec: Mapping[str, Any], name: str) -> str | 
 
 
 class RayClusterSpec(dg.PermissiveConfig):
-    """[RayCluster spec](https://ray-project.github.io/kuberay/reference/api/#rayclusterspec) configuration options. A few sensible defaults are provided for convenience.
+    """[RayCluster spec](https://kuberay-project.github.io/kuberay/reference/api/#rayclusterspec) configuration options. A few sensible defaults are provided for convenience.
 
     Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
     """
@@ -323,23 +323,23 @@ class RayClusterSpec(dg.PermissiveConfig):
     auth_options: AuthOptions | None = None
     upgrade_strategy: RayClusterUpgradeStrategy | None = Field(
         default=None,
-        description="Scaling policy used when upgrading the `RayCluster`. See [RayClusterUpgradeStrategy](https://ray-project.github.io/kuberay/reference/api/#rayclusterupgradestrategy). Requires KubeRay 1.6.0: older operators prune the field without an error.",
+        description="Scaling policy used when upgrading the `RayCluster`. See [RayClusterUpgradeStrategy](https://kuberay-project.github.io/kuberay/reference/api/#rayclusterupgradestrategy). Requires KubeRay 1.6.0: older operators prune the field without an error.",
     )
     tls_options: TLSOptions | None = Field(
         default=None,
-        description="Mutual TLS settings for the `RayCluster`. See [TLSOptions](https://ray-project.github.io/kuberay/reference/api/#tlsoptions).",
+        description="Mutual TLS settings for the `RayCluster`. See [TLSOptions](https://kuberay-project.github.io/kuberay/reference/api/#tlsoptions).",
     )
     network_policy: NetworkPolicyConfig | None = Field(
         default=None,
-        description="Network isolation settings for the `RayCluster`. See [NetworkPolicyConfig](https://ray-project.github.io/kuberay/reference/api/#networkpolicyconfig).",
+        description="Network isolation settings for the `RayCluster`. See [NetworkPolicyConfig](https://kuberay-project.github.io/kuberay/reference/api/#networkpolicyconfig).",
     )
     history_server_options: HistoryServerOptions | None = Field(
         default=None,
-        description="History server collector sidecar settings for the `RayCluster`. See [HistoryServerOptions](https://ray-project.github.io/kuberay/reference/api/#historyserveroptions).",
+        description="History server collector sidecar settings for the `RayCluster`. See [HistoryServerOptions](https://kuberay-project.github.io/kuberay/reference/api/#historyserveroptions).",
     )
     idle_termination_options: IdleTerminationOptions | None = Field(
         default=None,
-        description="Suspend or delete the `RayCluster` once no Ray driver has been connected for a while. See [IdleTerminationOptions](https://ray-project.github.io/kuberay/reference/api/#idleterminationoptions). Requires KubeRay 1.8.0: older operators prune the field without an error.",
+        description="Suspend or delete the `RayCluster` once no Ray driver has been connected for a while. See [IdleTerminationOptions](https://kuberay-project.github.io/kuberay/reference/api/#idleterminationoptions). Requires KubeRay 1.8.0: older operators prune the field without an error.",
     )
 
     def _require_ray_version(self, feature: str, minimum: str) -> Version:
@@ -536,7 +536,7 @@ class RayClusterConfig(dg.Config):
 
 
 class RayJobSpec(dg.PermissiveConfig):
-    """[RayJob spec](https://ray-project.github.io/kuberay/reference/api/#rayjobspec) configuration options. A few sensible defaults are provided for convenience.
+    """[RayJob spec](https://kuberay-project.github.io/kuberay/reference/api/#rayjobspec) configuration options. A few sensible defaults are provided for convenience.
 
     Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
     """

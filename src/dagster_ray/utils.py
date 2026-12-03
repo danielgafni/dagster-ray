@@ -10,7 +10,7 @@ from dagster._config.field_utils import IntEnvVar
 from dagster_ray.types import AnyDagsterContext
 
 # yes, `python-client` is actually the KubeRay package name
-# https://github.com/ray-project/kuberay/issues/2078
+# https://github.com/kuberay-project/kuberay/issues/2078
 
 
 def resolve_env_vars_list(env_vars: list[str] | None) -> dict[str, str]:

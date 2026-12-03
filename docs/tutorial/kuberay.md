@@ -320,7 +320,7 @@ A `RayCluster` created by `dagster-ray` may become dangling for two reasons:
 - if [Cluster Sharing](#cluster-sharing) is used **and** the cluster did not expire at the time of the Dagster step completion
 
 
-`RayCluster` has no TTL (see the [feature request](https://github.com/ray-project/kuberay/issues/4033)). KubeRay 1.8.0 added [Idle Termination](#idle-termination), which only applies to clusters that configure it. For the rest, `dagster-ray` provides a garbage collection Dagster sensor.
+`RayCluster` has no TTL (see the [feature request](https://github.com/kuberay-project/kuberay/issues/4033)). KubeRay 1.8.0 added [Idle Termination](#idle-termination), which only applies to clusters that configure it. For the rest, `dagster-ray` provides a garbage collection Dagster sensor.
 
 ```py
 import dagster as dg
