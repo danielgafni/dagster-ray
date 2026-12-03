@@ -49,6 +49,8 @@ These resources initialize Ray client connection with a remote cluster.
     options:
       members: false
 
+Every `dagster.yaml` field is listed in the [`KubeRayRunLauncher` configuration reference](config-kuberay-run-launcher.md).
+
 ---
 
 ## Executor
@@ -56,6 +58,8 @@ These resources initialize Ray client connection with a remote cluster.
 ::: dagster_ray.kuberay.kuberay_executor
     options:
       members: null
+
+Every run config field is listed in the [`kuberay_executor` configuration reference](config-kuberay-executor.md).
 
 ---
 

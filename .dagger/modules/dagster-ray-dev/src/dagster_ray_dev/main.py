@@ -11,8 +11,21 @@ from dagster_ray_dev.test_matrix import MATRIX, add_test_checks, matrix_checks
 
 # zensical requires Python 3.11+, newer than the oldest Python dagster-ray supports
 DOCS_PYTHON_VERSION = "3.14"
+# the generated YAML configuration reference pages, see scripts/config_reference.py
+CONFIG_REFERENCE_DIR = "docs/api"
+CONFIG_REFERENCE_PAGES = "config-*.md"
 # what the image and the tests need, so unrelated changes (docs, CI, editor config) keep the build cached
-SOURCE_INCLUDE = ["src", "tests", "examples", "pyproject.toml", "uv.lock", "README.md", ".python-version"]
+# (scripts: tests/test_config_reference.py tests the docs generator against each Dagster version)
+SOURCE_INCLUDE = [
+    "src",
+    "tests",
+    "examples",
+    "scripts",
+    "pyproject.toml",
+    "uv.lock",
+    "README.md",
+    ".python-version",
+]
 
 
 @object_type
@@ -95,6 +108,22 @@ class DagsterRayDev:
         """Generate docs/compatibility_matrix.md from pyproject.toml and test-matrix.toml."""
         page = compatibility_matrix(await self.repo.file("pyproject.toml").contents(), MATRIX)
         return self.repo.with_new_file(COMPATIBILITY_MATRIX_PATH, page).changes(self.repo)
+
+    @function
+    @generate
+    async def gen_config_reference(self) -> Changeset:
+        """Generate the YAML configuration reference of the run launchers and executors in docs/api/config-*.md."""
+        out = "/tmp/config-reference"
+        pages = (
+            dev_env(self.repo, DOCS_PYTHON_VERSION, groups=["docs"])
+            .with_exec(["python", "scripts/config_reference.py", out])
+            .directory(out)
+        )
+        # replace all the pages, so the page of a removed run launcher or executor goes too
+        updated = self.repo.filter(exclude=[f"{CONFIG_REFERENCE_DIR}/{CONFIG_REFERENCE_PAGES}"]).with_directory(
+            CONFIG_REFERENCE_DIR, pages
+        )
+        return updated.changes(self.repo)
 
     @function
     @generate

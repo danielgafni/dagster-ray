@@ -95,17 +95,19 @@ run_launcher:
   module: dagster_ray
   class: RayRunLauncher
   config:
-    address:
-      env: RAY_ADDRESS
-    timeout: 1800
-    metadata:
-      foo: bar
+    ray:
+      address:
+        env: RAY_ADDRESS
+      metadata:
+        foo: bar
       runtime_env:
-      env_vars:
-        FOO: bar
-      pip:
-        - polars
+        env_vars:
+          FOO: bar
+        pip:
+          - polars
 ```
+
+Every field is listed in the [`RayRunLauncher` configuration reference](../api/config-ray-run-launcher.md).
 
 With `RayRunLauncher` enabled, your regular Dagster assets will automatically run on Ray:
 
@@ -141,10 +143,12 @@ from dagster_ray import ray_executor
 
 definitions = dg.Definitions(
     executor=ray_executor.configured(
-        {"address": dg.EnvVar("RAY_ADDRESS"), "runtime_env": {"pip": ["polars"]}}
+        {"ray": {"address": dg.EnvVar("RAY_ADDRESS"), "runtime_env": {"pip": ["polars"]}}}
     )
 )
 ```
+
+Every field is listed in the [`ray_executor` configuration reference](../api/config-ray-executor.md).
 
 It's possible to configure individual assets via the `dagster-ray/config` op tag:
 

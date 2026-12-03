@@ -6,7 +6,7 @@ Runs all of CI as Dagger checks: ruff, basedpyright, the docs build and the test
 
 - `../dagger.toml`: the workspace. Installs the Python SDK, this module as the entrypoint, and `dagger.io/skill`, which generates the Dagger agent skill into `.agents/skills` and `.claude/skills`. Ends with the generated list of skipped test checks.
 - `modules/dagster-ray-dev/src/dagster_ray_dev/`:
-  - `main.py`: `DagsterRayDev`, the entrypoint object. Holds the `ruff-check`, `ruff-format`, `typecheck` and `build-docs` checks and the `gen-docs` and `gen-default-checks` generators.
+  - `main.py`: `DagsterRayDev`, the entrypoint object. Holds the `ruff-check`, `ruff-format`, `typecheck` and `build-docs` checks and the `gen-docs`, `gen-default-checks` and `gen-config-reference` generators. `gen-config-reference` runs `scripts/config_reference.py` in the docs environment, which renders the YAML configuration reference of the run launchers and executors into `docs/api/config-*.md`. Its `/stale` check fails when a config change isn't regenerated.
   - `compatibility.py`: renders `docs/compatibility_matrix.md` from `pyproject.toml` and `test-matrix.toml` for `gen-docs`. The `dagster-ray-dev/stale` check fails when the page is out of date.
   - `dev_env.py`: the repository with its dependencies installed, for `typecheck` and `build-docs`.
   - `image.py`: `Image` pins Ray and Dagster for one Python version, builds with `typesafe-ai/daggerverse/uv`. `dagger-pytest-otel` comes from the `dev` group.
