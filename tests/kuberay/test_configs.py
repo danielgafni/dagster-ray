@@ -26,6 +26,7 @@ from dagster_ray.kuberay.configs import (
     RayClusterSpec,
     RayClusterUpgradeStrategy,
     RayJobConfig,
+    RayJobLaunchConfig,
     RayJobSpec,
     TLSOptions,
 )
@@ -890,3 +891,35 @@ def test_legacy_debugger_sets_ray_debugger_external(resource_type: type[KubeRayC
     assert resource_type(enable_legacy_debugger=True).get_ray_start_params_to_inject() == {
         "ray-debugger-external": "true"
     }
+
+
+def test_entrypoint_is_not_a_config_field() -> None:
+    """`dagster-ray` sets the entrypoint itself, so it isn't exposed on any user-facing config."""
+    from dagster_ray.kuberay.resources.rayjob import InteractiveRayJobSpec
+
+    for config_type in (RayJobSpec, InteractiveRayJobSpec):
+        assert "entrypoint" not in config_type.model_fields
+
+    assert "entrypoint" not in to_k8s(RayJobSpec())
+
+
+def test_entrypoint_reaches_the_manifest() -> None:
+    manifest = RayJobConfig().to_k8s(image=IMAGE, entrypoint="python script.py")
+    assert manifest["spec"]["entrypoint"] == "python script.py"
+
+
+def test_build_ray_job_sets_entrypoint() -> None:
+    manifest = RayJobLaunchConfig().build_ray_job(
+        name="my-job", entrypoint="dagster api execute_run", labels={}, default_image=IMAGE, env_vars={}
+    )
+    assert manifest["spec"]["entrypoint"] == "dagster api execute_run"
+
+
+def test_build_ray_job_rejects_entrypoint_extra() -> None:
+    """An undeclared `entrypoint` would otherwise be overwritten without notice."""
+    config = RayJobLaunchConfig(ray_job=RayJobConfig(spec=RayJobSpec(entrypoint="python other.py")))  # type: ignore[call-arg]
+
+    with pytest.raises(ValueError, match="entrypoint"):
+        config.build_ray_job(
+            name="my-job", entrypoint="dagster api execute_run", labels={}, default_image=IMAGE, env_vars={}
+        )

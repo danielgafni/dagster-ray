@@ -612,11 +612,13 @@ class RayJobSpec(dg.PermissiveConfig):
         image: str | None = None,  # is injected into headgroup and workergroups, unless already specified there
         env_vars: Mapping[str, str] | None = None,
         ray_start_params: Mapping[str, str] | None = None,  # added to every group, unless already specified there
+        entrypoint: str | None = None,  # set by `dagster-ray`, so it isn't a config field
     ) -> dict[str, Any]:
         """Convert into Kubernetes manifests in camelCase format and inject additional information"""
         return merge_extra_k8s_fields(
             remove_none_from_dict(
                 {
+                    "entrypoint": entrypoint,
                     "activeDeadlineSeconds": self.active_deadline_seconds,
                     "preRunningDeadlineSeconds": self.pre_running_deadline_seconds,
                     "backoffLimit": self.backoff_limit,
@@ -667,6 +669,7 @@ class RayJobConfig(dg.Config):
         annotations: Mapping[str, str] | None = None,
         env_vars: Mapping[str, str] | None = None,
         ray_start_params: Mapping[str, str] | None = None,  # added to every group, unless already specified there
+        entrypoint: str | None = None,  # set by `dagster-ray`, so it isn't a config field
     ) -> dict[str, Any]:
         """Convert into Kubernetes manifests in camelCase format and inject additional information"""
 
@@ -687,6 +690,7 @@ class RayJobConfig(dg.Config):
                 image=image,
                 env_vars=env_vars,
                 ray_start_params=ray_start_params,
+                entrypoint=entrypoint,
             ),
         }
 
@@ -758,12 +762,11 @@ class RayJobLaunchConfig(RayExecutionConfig):
             env_vars: Environment variables required by Dagster. They take precedence over `env_vars` and `runtime_env`.
         """
         k8s_labels = normalize_k8s_label_values(dict(labels))
-        manifest = self.ray_job.to_k8s(image=self.image or default_image, labels=k8s_labels)
+        manifest = self.ray_job.to_k8s(image=self.image or default_image, labels=k8s_labels, entrypoint=entrypoint)
         manifest["metadata"]["name"] = name
         manifest["metadata"]["namespace"] = self.ray_job.namespace
 
         spec = manifest["spec"]
-        spec["entrypoint"] = entrypoint
 
         if self.runtime_env is not None:
             runtime_env = copy.deepcopy(self.runtime_env)
