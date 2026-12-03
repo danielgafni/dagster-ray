@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import warnings
 from collections.abc import Mapping
 from typing import Any, Literal
 
 import dagster as dg
 from dagster._utils.merger import deep_merge_dicts
-from pydantic import Field
+from pydantic import Field, model_validator
 from typing_extensions import Self
 
 USER_DEFINED_RAY_KEY = "dagster-ray/config"
@@ -101,14 +102,30 @@ class RayDataExecutionOptions(dg.Config):
     cpu_limit: int = 5000
     gpu_limit: int = 0
     verbose_progress: bool = True
-    use_polars: bool = True
+    use_polars_sort: bool = Field(
+        default=True, description="Sort with Polars in Ray Data. Sets `DataContext.use_polars_sort`."
+    )
+    use_polars: bool | None = Field(
+        default=None,
+        description="Deprecated: use `use_polars_sort` instead. If set, it takes precedence over `use_polars_sort`.",
+    )
+
+    @model_validator(mode="after")
+    def _warn_use_polars_deprecated(self) -> Self:
+        if self.use_polars is not None:
+            warnings.warn(
+                "`RayDataExecutionOptions.use_polars` is deprecated, use `use_polars_sort` instead.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+        return self
 
     def apply(self):
         """Apply these options to the current Ray Data execution context."""
         import ray
         from ray.data import ExecutionResources
 
-        ctx = ray.data.DatasetContext.get_current()
+        ctx = ray.data.DataContext.get_current()
 
         ctx.execution_options.resource_limits = ExecutionResources.for_limits(
             cpu=self.execution_options.cpu,
@@ -117,7 +134,7 @@ class RayDataExecutionOptions(dg.Config):
         )
 
         ctx.verbose_progress = self.verbose_progress
-        ctx.use_polars = self.use_polars
+        ctx.use_polars_sort = self.use_polars if self.use_polars is not None else self.use_polars_sort
 
     def apply_remote(self):
         """Apply these options to the Ray Data execution context on a Ray worker."""

@@ -1,10 +1,17 @@
+import copy
 import json
+import warnings
+from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 import pytest
 
-from dagster_ray.configs import USER_DEFINED_RAY_KEY, RayExecutionConfig
+from dagster_ray.configs import USER_DEFINED_RAY_KEY, RayDataExecutionOptions, RayExecutionConfig
 from dagster_ray.core.executor import RayExecutorConfig
 from dagster_ray.core.run_launcher import RayLauncherConfig
+
+if TYPE_CHECKING:
+    from ray.data import DataContext
 
 
 def tags(**config) -> dict[str, str]:
@@ -65,3 +72,36 @@ def test_run_launcher_tag_overrides_env_vars():
 def test_tag_must_be_an_object():
     with pytest.raises(ValueError, match="must be a JSON object"):
         RayExecutionConfig().with_tag_overrides({USER_DEFINED_RAY_KEY: "[]"})
+
+
+@pytest.fixture
+def data_context() -> Iterator["DataContext"]:
+    """The current Ray Data context, restored after the test."""
+    from ray.data import DataContext
+
+    original = DataContext.get_current()
+    DataContext._set_current(copy.deepcopy(original))
+    yield DataContext.get_current()
+    DataContext._set_current(original)
+
+
+@pytest.mark.parametrize("use_polars_sort", [True, False])
+def test_data_execution_options_set_use_polars_sort(data_context: "DataContext", use_polars_sort: bool):
+    options = RayDataExecutionOptions(use_polars_sort=use_polars_sort)
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*use_polars.*")
+        options.apply()
+
+    assert data_context.use_polars_sort is use_polars_sort
+
+
+def test_data_execution_options_use_polars_is_deprecated(data_context: "DataContext"):
+    with pytest.warns(DeprecationWarning, match="use `use_polars_sort` instead"):
+        options = RayDataExecutionOptions(use_polars=False)
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*use_polars.*")
+        options.apply()
+
+    assert data_context.use_polars_sort is False
