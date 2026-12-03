@@ -560,6 +560,12 @@ rules:
     verbs: ["get"]
 ```
 
+## Namespace
+
+`KubeRayInteractiveJob`, `KubeRayCluster`, `kuberay_executor`, `KubeRayRunLauncher` and `PipesKubeRayJobClient` create resources in the `ray` namespace unless `metadata.namespace` is set. The `RayCluster` cleanup sensor and job use the same default.
+
+To change the default, set the `DAGSTER_RAY_NAMESPACE` environment variable. It is read when `dagster_ray` is imported.
+
 ## Custom Host Resolution
 
 By default, KubeRay resources resolve the Ray head address as an in-cluster FQDN (`<service>.<namespace>.svc.cluster.local`). Override the [`resolve_hostname`][dagster_ray.kuberay.resources.base.BaseKubeRayResource.resolve_hostname] method to customize this, for example when connecting across clusters or through a custom DNS:

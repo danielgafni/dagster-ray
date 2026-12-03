@@ -22,6 +22,7 @@ from dagster._core.pipes.client import PipesClientCompletedInvocation
 from dagster_pipes import PipesExtras
 
 from dagster_ray._base.utils import get_dagster_tags
+from dagster_ray.configs import DAGSTER_RAY_DEFAULT_K8S_NAMESPACE
 from dagster_ray.core.pipes import (
     PIPES_LAUNCHED_EXTRAS_RAY_ADDRESS_KEY,
     PIPES_LAUNCHED_EXTRAS_RAY_JOB_ID_KEY,
@@ -54,7 +55,7 @@ def _reject_entrypoint_memory(submit_job_params: SubmitJobParams) -> None:
 def _ray_job_from_submit_params(
     context: OpOrAssetExecutionContext,
     submit_job_params: SubmitJobParams,
-    namespace: str = "ray",
+    namespace: str = DAGSTER_RAY_DEFAULT_K8S_NAMESPACE,
 ) -> dict[str, Any]:
     """Build a minimal KubeRay RayJob manifest from submit_job_params.
 
@@ -375,6 +376,7 @@ class PipesKubeRayJobClient(dg.PipesClient, TreatAsResourceParam):
         ray_job["metadata"]["labels"] = ray_job["metadata"].get("labels", {})
 
         ray_job["metadata"]["name"] = ray_job["metadata"].get("name", f"pipes-{generate_job_id()}")
+        ray_job["metadata"]["namespace"] = ray_job["metadata"].get("namespace", DAGSTER_RAY_DEFAULT_K8S_NAMESPACE)
         ray_job["metadata"]["labels"].update(normalize_k8s_label_values(self.get_dagster_tags(context)))
 
         # update env vars in runtimeEnv

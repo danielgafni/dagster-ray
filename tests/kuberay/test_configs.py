@@ -4,6 +4,9 @@ Cluster-free: everything here calls `to_k8s` directly.
 """
 
 import json
+import os
+import subprocess
+import sys
 from typing import Any
 
 import dagster as dg
@@ -22,6 +25,7 @@ from dagster_ray.kuberay.configs import (
     HistoryServerOptions,
     IdleTerminationOptions,
     NetworkPolicyConfig,
+    RayClusterConfig,
     RayClusterSpec,
     RayClusterUpgradeStrategy,
     RayJobConfig,
@@ -857,3 +861,26 @@ def test_wait_until_deployment_ready_times_out_with_the_last_status() -> None:
     client = _rayjob_client_with_statuses([{"jobDeploymentStatus": "Initializing"}])
     with pytest.raises(TimeoutError, match="Initializing"):
         client.wait_until_deployment_ready("my-job", "my-ns", timeout=0.3, poll_interval=0.1)
+
+
+def test_default_namespace():
+    assert RayClusterConfig().namespace == "ray"
+    assert RayJobConfig().namespace == "ray"
+    assert RayJobConfig(metadata={"namespace": "other"}).namespace == "other"
+
+
+def test_default_namespace_from_env_var():
+    """`DAGSTER_RAY_NAMESPACE` is read at import time, so it's checked in a fresh interpreter."""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from dagster_ray.kuberay.configs import RayClusterConfig, RayJobConfig; "
+            "print(RayClusterConfig().namespace, RayJobConfig().namespace)",
+        ],
+        env={**os.environ, "DAGSTER_RAY_NAMESPACE": "custom"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.split() == ["custom", "custom"]

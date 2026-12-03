@@ -1,6 +1,7 @@
 import dagster as dg
 from pydantic import Field
 
+from dagster_ray.configs import DAGSTER_RAY_DEFAULT_K8S_NAMESPACE
 from dagster_ray.kuberay.client.raycluster.client import RayClusterClient
 
 
@@ -10,7 +11,7 @@ class RayClusterRef(dg.Config):
 
 
 class DeleteKubeRayClustersConfig(dg.Config):
-    namespace: str | None = "ray"
+    namespace: str | None = DAGSTER_RAY_DEFAULT_K8S_NAMESPACE
     match_labels: dict[str, str] | None = Field(
         default=None,
         description="Label selector to filter RayCluster resources to delete. Is mutually exclusive with `clusters`.",
