@@ -97,5 +97,7 @@ body = """
 """
 postprocessors = [
   { pattern = 'danielgafni/dagster-ray/blob/master/', replace = "danielgafni/dagster-ray/blob/main/" },
+  # bots have no user page: github.com/renovate[bot] is a 404, github.com/apps/renovate is the bot's page
+  { pattern = 'https://github\.com/([\w-]+)\[bot\]\)', replace = "https://github.com/apps/$1)" },
 ]
 trim = true

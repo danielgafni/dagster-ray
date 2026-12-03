@@ -113,6 +113,11 @@ type ModuleTypes {
             .withArg("kubernetes_version", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"1.31.9\"" :: Dagger.JSON!))
         )
         .withFunction(
+          function("lint_docs", typeDef.withOptional(true).withKind(TypeDefKind.VOID_KIND))
+            .withDescription("Check the links of the built documentation with lychee, configured by lychee.toml.")
+            .withCheck
+        )
+        .withFunction(
           function("ruff_check", typeDef.withOptional(true).withKind(TypeDefKind.VOID_KIND))
             .withDescription("Lint with `ruff check`.")
             .withCheck

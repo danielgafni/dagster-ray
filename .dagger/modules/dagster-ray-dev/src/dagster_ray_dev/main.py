@@ -6,6 +6,7 @@ from dagster_ray_dev.default_checks import DAGGER_TOML_PATH, skipped_checks, wit
 from dagster_ray_dev.dev_env import REPO_DIR, dev_env, pyright_python_version, ruff_version
 from dagster_ray_dev.image import Image
 from dagster_ray_dev.kuberay import KuberayCluster
+from dagster_ray_dev.pinned_images import pinned_image
 from dagster_ray_dev.test_job import TestJob
 from dagster_ray_dev.test_matrix import MATRIX, add_test_checks, matrix_checks
 
@@ -101,6 +102,19 @@ class DagsterRayDev:
     async def build_docs(self) -> None:
         """Build the documentation with zensical in strict mode."""
         await (await self.docs()).sync()
+
+    @function
+    @check
+    async def lint_docs(self) -> None:
+        """Check the links of the built documentation with lychee, configured by lychee.toml."""
+        await (
+            pinned_image("lychee")
+            .with_file(f"{REPO_DIR}/lychee.toml", self.repo.file("lychee.toml"))
+            .with_directory(f"{REPO_DIR}/site", await self.docs())
+            .with_workdir(REPO_DIR)
+            .with_exec(["lychee", "site"])
+            .sync()
+        )
 
     @function
     @generate

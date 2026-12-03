@@ -1,0 +1,12 @@
+# lychee link checker configuration, used by the `lint-docs` Dagger check on the built site.
+# Run locally with `uv run --group docs zensical build && lychee site`.
+
+exclude_path = [
+    # links to the site root (/dagster-ray/...), so it works at any URL
+    "404\\.html$",
+]
+
+exclude = [
+    # the canonical links and the sitemap point at the deployed site, which doesn't have the pages of this build yet
+    "^https://danielgafni\\.github\\.io/dagster-ray/",
+]
