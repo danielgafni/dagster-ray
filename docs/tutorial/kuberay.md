@@ -20,7 +20,7 @@ Before getting started, you'll need:
 
 ## KubeRayInteractiveJob
 
-[`KubeRayInteractiveJob`](../api/kuberay.md#dagster_ray.kuberay.KubeRayInteractiveJob) is the recommended way to run Ray workloads with automatic cluster management. It creates a `RayJob`, connects to it in client mode and sets the `jobId` field. Cleanup is handled by the KubeRay controller or by the resource lifecycle logic.
+[`KubeRayInteractiveJob`][dagster_ray.kuberay.KubeRayInteractiveJob] is the recommended way to run Ray workloads with automatic cluster management. It creates a `RayJob`, connects to it in client mode and sets the `jobId` field. Cleanup is handled by the KubeRay controller or by the resource lifecycle logic.
 
 
 !!! warning
@@ -221,7 +221,7 @@ By default `deletion_strategy` is unset and cleanup is governed by `shutdown_aft
 
 ## KubeRayCluster
 
-While [`KubeRayInteractiveJob`](../api/kuberay.md#dagster_ray.kuberay.KubeRayInteractiveJob) is recommended for production environments, [`KubeRayCluster`](../api/kuberay.md#dagster_ray.kuberay.KubeRayCluster) might be a better alternative for dev environments.
+While [`KubeRayInteractiveJob`][dagster_ray.kuberay.KubeRayInteractiveJob] is recommended for production environments, [`KubeRayCluster`][dagster_ray.kuberay.KubeRayCluster] might be a better alternative for dev environments.
 
 Unlike `KubeRayInteractiveJob`, which can outsource garbage collection to the KubeRay controller, `KubeRayCluster` is entirely responsible for cluster management. This is bad for production environments (may result in dangling `RayCluster` instances if the Dagster step pod fails unexpectedly), but good for dev environments, because it allows `dagster-ray` to implement **cluster sharing**.
 
@@ -269,7 +269,7 @@ When enabled, `dagster-ray` will use configured user-provided and dagster-genera
 Each time a cluster is chosen for a step, `dagster-ray` will apply and continuously update a heartbeat lock annotation to the selected cluster to indicate that it's currently in use by the step.
 The lock is considered expired once `ttl_seconds` has passed since its last heartbeat and may be deleted by [garbage collection](#raycluster-garbage-collection).
 
-Configuration options for cluster sharing can be found [here](../api/kuberay.md#dagster_ray.kuberay.KubeRayCluster.cluster_sharing).
+Configuration options for cluster sharing can be found [here][dagster_ray.kuberay.KubeRayCluster.cluster_sharing].
 
 A cluster suspended by [Idle Termination](#idle-termination) is resumed when a step selects it, though running clusters are preferred. A cluster suspended via `spec.suspend` is never reused, since `dagster-ray` doesn't override that setting.
 
@@ -339,7 +339,7 @@ The sensor deletes shared clusters once all of their locks have expired — a lo
 
 ## PipesKubeRayJobClient
 
-[`PipesKubeRayJobClient`](../api/kuberay.md#dagster_ray.kuberay.PipesKubeRayJobClient) allows you to submit external Python scripts as Ray jobs with automatic cluster management. This is ideal when you want to decouple your Ray workload from your Dagster orchestration code or Python environment.
+[`PipesKubeRayJobClient`][dagster_ray.kuberay.PipesKubeRayJobClient] allows you to submit external Python scripts as Ray jobs with automatic cluster management. This is ideal when you want to decouple your Ray workload from your Dagster orchestration code or Python environment.
 
 ### Basic Pipes Example
 
@@ -433,7 +433,7 @@ When materializing the asset, `PipesKubeRayJobClient` will submit the script as 
 
 ## kuberay_executor
 
-[`kuberay_executor`](../api/kuberay.md#dagster_ray.kuberay.kuberay_executor) runs each Dagster step in its own `RayJob`. The step is the entrypoint of the `RayJob`, so the step runs as the Ray job driver and can use the cluster directly. The executor is the KubeRay version of `k8s_job_executor` from `dagster-k8s`.
+[`kuberay_executor`][dagster_ray.kuberay.kuberay_executor] runs each Dagster step in its own `RayJob`. The step is the entrypoint of the `RayJob`, so the step runs as the Ray job driver and can use the cluster directly. The executor is the KubeRay version of `k8s_job_executor` from `dagster-k8s`.
 
 By default, KubeRay creates a `RayCluster` for each step and deletes it when the step finishes. To run steps on an existing `RayCluster`, set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null`.
 
@@ -479,13 +479,13 @@ defs = dg.Definitions(assets=[my_asset], executor=executor)
 1. :bulb: The executor sets `DAGSTER_PG_PASSWORD` for the step through the `runtime_env` of the Ray job. A name without a value takes its value from the process that launches the step.
 2. :bulb: The tag is deep-merged into the executor config for this step. Nested dictionaries are merged. Lists and other values are replaced.
 
-For all options, see [`KubeRayLaunchConfig`](../api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig), or the configuration reference of [`kuberay_executor`][dagster_ray.kuberay.kuberay_executor]. The executor rejects `memory`, because the `RayJob` CRD has no field to reserve entrypoint memory.
+For all options, see [`KubeRayLaunchConfig`][dagster_ray.kuberay.configs.KubeRayLaunchConfig], or the configuration reference of [`kuberay_executor`][dagster_ray.kuberay.kuberay_executor]. The executor rejects `memory`, because the `RayJob` CRD has no field to reserve entrypoint memory.
 
 KubeRay keeps a `RayJob` after it finishes. To delete finished `RayJob`s, configure a [deletion strategy](#deletion-strategy).
 
 ## KubeRayRunLauncher
 
-[`KubeRayRunLauncher`](../api/kuberay.md#dagster_ray.kuberay.KubeRayRunLauncher) runs each Dagster run in its own `RayJob`. The run worker is the entrypoint of the `RayJob`. The run launcher is the KubeRay version of `K8sRunLauncher` from `dagster-k8s`.
+[`KubeRayRunLauncher`][dagster_ray.kuberay.KubeRayRunLauncher] runs each Dagster run in its own `RayJob`. The run worker is the entrypoint of the `RayJob`. The run launcher is the KubeRay version of `K8sRunLauncher` from `dagster-k8s`.
 
 By default, KubeRay creates a `RayCluster` for each run and deletes it when the run finishes. To run on an existing `RayCluster`, set `ray_job.spec.cluster_selector` and `ray_job.spec.ray_cluster_spec: null`.
 
@@ -528,7 +528,7 @@ The tag is deep-merged into the run launcher config, the same way as for [`kuber
 
 To also run each step in its own `RayJob`, use `kuberay_executor` in the job. The run worker then creates the `RayJob`s for the steps, so the service account of its pod needs permission to create, get, and delete `rayjobs.ray.io`. The run worker runs on the head node, so set the service account in `ray_job.spec.ray_cluster_spec.head_group_spec.template.spec.serviceAccountName`.
 
-For all options, see [`KubeRayLaunchConfig`](../api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig), or the configuration reference of [`KubeRayRunLauncher`][dagster_ray.kuberay.KubeRayRunLauncher]. The run launcher rejects `memory`, because the `RayJob` CRD has no field to reserve entrypoint memory.
+For all options, see [`KubeRayLaunchConfig`][dagster_ray.kuberay.configs.KubeRayLaunchConfig], or the configuration reference of [`KubeRayRunLauncher`][dagster_ray.kuberay.KubeRayRunLauncher]. The run launcher rejects `memory`, because the `RayJob` CRD has no field to reserve entrypoint memory.
 
 KubeRay keeps a `RayJob` after it finishes. To delete finished `RayJob`s, configure a [deletion strategy](#deletion-strategy).
 

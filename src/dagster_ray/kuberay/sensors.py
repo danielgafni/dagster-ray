@@ -21,9 +21,9 @@ def cleanup_expired_kuberay_clusters(
     context: dg.SensorEvaluationContext,
     raycluster_client: dg.ResourceParam[RayClusterClient],
 ) -> Generator[dg.RunRequest | dg.SkipReason, None, None]:
-    """A Dagster sensor that monitors shared `RayCluster` resources created by the current code location and submits jobs to delete clusters that either:
+    """A Dagster sensor that monitors shared `RayCluster` resources created by the current [code location](https://docs.dagster.io/deployment/code-locations/managing-code-locations-with-definitions) (with a `dagster/code-location=<current-code-location>` label selector) and submits jobs to delete clusters that either:
 
-    - use [Cluster Sharing](../tutorial/kuberay.md#cluster-sharing) (`dagster/cluster-sharing=true`) and have expired
+    - use [Cluster Sharing][cluster-sharing] (`dagster/cluster-sharing=true`) and have expired
     - are older than `DAGSTER_RAY_CLUSTER_EXPIRATION_SECONDS` (defaults to 4 hours)
 
     A sharing lock expires `ttl_seconds` after its last heartbeat, so clusters with actively heartbeating locks are never deleted.

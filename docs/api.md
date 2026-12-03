@@ -18,16 +18,24 @@ Complete API documentation for `dagster-ray` components, organized by functional
 - [PipesRayJobMessageReader](api/core.md#dagster_ray.core.pipes.PipesRayJobMessageReader)
 - [RayIOManager](api/core.md#dagster_ray.core.io_manager.RayIOManager)
 
-## [KubeRay](api/kuberay.md)
-- [KubeRayInteractiveJob](api/kuberay.md#dagster_ray.kuberay.KubeRayInteractiveJob)
-- [KubeRayCluster](api/kuberay.md#dagster_ray.kuberay.KubeRayCluster)
-- [KubeRayRunLauncher](api/kuberay.md#dagster_ray.kuberay.KubeRayRunLauncher)
-- [kuberay_executor](api/kuberay.md#dagster_ray.kuberay.kuberay_executor)
-- [PipesKubeRayJobClient](api/kuberay.md#dagster_ray.kuberay.PipesKubeRayJobClient)
-- [KubeRayLaunchConfig](api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig)
-- [KubeRayJobClientResource](api/kuberay.md#dagster_ray.kuberay.KubeRayJobClientResource)
-- [KubeRayClusterClientResource](api/kuberay.md#dagster_ray.kuberay.KubeRayClusterClientResource)
-- [cleanup_expired_kuberay_clusters](api/kuberay.md#dagster_ray.kuberay.sensors.cleanup_expired_kuberay_clusters)
+## [KubeRay](api/kuberay/overview.md)
+- [Resources](api/kuberay/resources.md)
+    - [KubeRayInteractiveJob][dagster_ray.kuberay.KubeRayInteractiveJob]
+    - [KubeRayCluster][dagster_ray.kuberay.KubeRayCluster]
+    - [cleanup_expired_kuberay_clusters][dagster_ray.kuberay.sensors.cleanup_expired_kuberay_clusters]
+- [Run Launcher](api/kuberay/run-launcher.md)
+    - [KubeRayRunLauncher][dagster_ray.kuberay.KubeRayRunLauncher]
+- [Executor](api/kuberay/executor.md)
+    - [kuberay_executor][dagster_ray.kuberay.kuberay_executor]
+- [Pipes](api/kuberay/pipes.md)
+    - [PipesKubeRayJobClient][dagster_ray.kuberay.PipesKubeRayJobClient]
+- [RayJob and RayCluster](api/kuberay/manifests.md)
+    - [KubeRayLaunchConfig][dagster_ray.kuberay.configs.KubeRayLaunchConfig]
+    - [RayJobConfig][dagster_ray.kuberay.configs.RayJobConfig]
+    - [RayClusterConfig][dagster_ray.kuberay.configs.RayClusterConfig]
+- [Kubernetes Clients](api/kuberay/clients.md)
+    - [KubeRayJobClientResource][dagster_ray.kuberay.KubeRayJobClientResource]
+    - [KubeRayClusterClientResource][dagster_ray.kuberay.KubeRayClusterClientResource]
 
 ## [Configs](api/configs.md)
 - [Lifecycle](api/configs.md#dagster_ray.configs.Lifecycle)
