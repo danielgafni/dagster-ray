@@ -153,10 +153,9 @@ def wait_for_run(
 
 
 def run_failure_report(instance: dg.DagsterInstance, run: dg.DagsterRun, rayjob_client: RayJobClient) -> str:
-    """Why a run failed: its event log with errors, the status of each of its `RayJob`s, and the pods and logs of
-    their submitters, which follow the Ray job's output.
+    """Why a run failed: its event log with errors, then the status and pods of each of its `RayJob`s, steps' included.
 
-    The worker's `RayJob` status alone says nothing about a failed step.
+    The run worker's debug info covers only its own `RayJob`, which says nothing about a failed step.
     """
     lines = ["Run events:"]
     for entry in instance.all_logs(run.run_id):
@@ -167,42 +166,19 @@ def run_failure_report(instance: dg.DagsterInstance, run: dg.DagsterRun, rayjob_
         if (error := getattr(event.event_specific_data, "error", None) if event is not None else None) is not None:
             lines.append(error.to_string())
 
-    from kubernetes.client import CoreV1Api
-
-    core_api = CoreV1Api(rayjob_client.api_client)
     for ray_job in ray_jobs_for_run(rayjob_client, run.run_id):
         name = ray_job["metadata"]["name"]
         step_key = ray_job["metadata"]["labels"].get("dagster/step-key", "(run worker)")
-        lines.append(f"RayJob {name} {step_key}:\n{yaml.safe_dump(ray_job.get('status') or {})}")
-        # a restarted Ray container loses the cluster's jobs, see RAY_POD_RESOURCES
-        if cluster := (ray_job.get("status") or {}).get("rayClusterName"):
-            for pod in core_api.list_namespaced_pod(RAYJOB_NAMESPACE, label_selector=f"ray.io/cluster={cluster}").items:
-                for status in pod.status.container_statuses or []:
-                    terminated = status.last_state.terminated if status.last_state else None
-                    last = f" last terminated: {terminated.reason} at {terminated.finished_at}" if terminated else ""
-                    lines.append(f"Ray pod {pod.metadata.name}/{status.name}: restarts={status.restart_count}{last}")
-                    if status.restart_count:
-                        try:
-                            previous_logs = core_api.read_namespaced_pod_log(
-                                pod.metadata.name,
-                                RAYJOB_NAMESPACE,
-                                container=status.name,
-                                previous=True,
-                                tail_lines=100,
-                            )
-                            lines.append(f"Logs before the restart:\n{previous_logs}")
-                        except Exception as e:
-                            lines.append(f"could not read the logs before the restart: {e}")
-        for pod in core_api.list_namespaced_pod(RAYJOB_NAMESPACE, label_selector=f"job-name={name}").items:
-            restarts = [status.restart_count for status in pod.status.container_statuses or []]
-            lines.append(f"Submitter pod {pod.metadata.name}: phase={pod.status.phase} restarts={restarts}")
-            try:
-                lines.append(core_api.read_namespaced_pod_log(pod.metadata.name, RAYJOB_NAMESPACE, tail_lines=200))
-            except Exception as e:
-                lines.append(f"could not read its logs: {e}")
+        status = ray_job.get("status") or {}
+        lines.append(f"RayJob {name} {step_key}:\n{yaml.safe_dump(status)}")
+        lines.append(rayjob_client.describe_pods(name, RAYJOB_NAMESPACE, status, tail_lines=200))
+
+    from kubernetes.client import CoreV1Api
 
     # the kernel's OOM kills name the killed process
-    for event in core_api.list_event_for_all_namespaces(field_selector="reason=OOMKilling").items:
+    for event in (
+        CoreV1Api(rayjob_client.api_client).list_event_for_all_namespaces(field_selector="reason=OOMKilling").items
+    ):
         lines.append(f"{event.last_timestamp} OOMKilling {event.involved_object.name}: {event.message}")
 
     return "\n".join(lines)
@@ -236,6 +212,27 @@ def test_kuberay_run_launcher(instance: dg.DagsterInstance, fake_client: type[Fa
     # wait for the Ray job to exit after the run finishes
     fake_client.processes[(NAMESPACE, get_ray_job_name(run_id))].wait(timeout=30)
     assert launcher.check_run_worker_health(run).status == WorkerStatus.SUCCESS
+
+
+def test_run_worker_debug_info_describes_the_pods(
+    instance: dg.DagsterInstance, fake_client: type[FakeRayJobClient], monkeypatch: pytest.MonkeyPatch
+):
+    """The `RayJob` status alone says `jobStatus: RUNNING` while its head is being OOM-killed and restarted."""
+    monkeypatch.setattr(fake_client, "describe_pods", lambda self, name, namespace, status: f"pods of {name}")
+    launcher = instance.run_launcher
+    run_id = launch(instance, sleeping_job)
+    run = instance.get_run_by_id(run_id)
+    assert run is not None
+
+    info = launcher.get_run_worker_debug_info(run)
+    assert info is not None
+    assert f"RayJob {NAMESPACE}/{get_ray_job_name(run_id)} status:" in info
+    assert f"pods of {get_ray_job_name(run_id)}" in info
+
+    # Dagster asks for no container logs when it only needs the status
+    assert "pods of" not in (launcher.get_run_worker_debug_info(run, include_container_logs=False) or "")
+
+    assert launcher.terminate(run_id)
 
 
 def test_kuberay_run_launcher_terminate(instance: dg.DagsterInstance, fake_client: type[FakeRayJobClient]):
@@ -289,6 +286,12 @@ def test_kuberay_run_launcher_in_kubernetes(
         run = instance.get_run_by_id(run_id)
         assert run is not None
         assert status == DagsterRunStatus.SUCCESS, run_failure_report(instance, run, rayjob_client)
+
+        # the debug info shown for failed run workers describes the real pods: the RayCluster's, and the
+        # submitter's, whose logs follow the run worker
+        info = instance.run_launcher.get_run_worker_debug_info(run) or ""
+        assert f"Submitter pod {get_ray_job_name(run_id)}-" in info, info
+        assert "Ray pod " in info, info
 
 
 def test_kuberay_run_launcher_failure_in_kubernetes(

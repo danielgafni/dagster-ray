@@ -70,6 +70,10 @@ class FakeRayJobClient:
 
         return {**self.ray_jobs[key], "status": status}
 
+    def describe_pods(self, name: str, namespace: str, status: dict[str, Any], tail_lines: int = 50) -> str:
+        # the entrypoints run as local processes, without pods
+        return ""
+
     def delete(self, name: str, namespace: str) -> None:
         key = (namespace, name)
         if key not in self.ray_jobs:

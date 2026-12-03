@@ -254,3 +254,4 @@ clients 36 and later use the generated custom-object API; older clients use the 
         - "list"
         - "update"
         - "update_json_patch"
+        - "describe_pods"

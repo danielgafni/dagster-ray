@@ -50,6 +50,8 @@ class KubeRayRunLauncher(RunLauncher, ConfigurableClass):
 
     Info:
         The process launching runs needs permissions to create, get and delete `rayjobs.ray.io` in the target namespace.
+        With `get` and `list` on `pods` and `get` on `pods/log`, the debug information for a failed run worker also
+        describes the pods behind its `RayJob`: restarts, `OOMKilled` containers and submitter logs.
 
     Example:
         Configure via `dagster.yaml`
@@ -226,8 +228,11 @@ class KubeRayRunLauncher(RunLauncher, ConfigurableClass):
         if not ray_job:
             return f"RayJob {namespace}/{name} was not found."
 
-        return (
-            f"RayJob {namespace}/{name} status:\n{yaml.safe_dump(ray_job.get('status') or {})}\n"
+        status = ray_job.get("status") or {}
+        info = f"RayJob {namespace}/{name} status:\n{yaml.safe_dump(status)}\n"
+        if include_container_logs is not False and (pods := self.client.describe_pods(name, namespace, status)):
+            info += f"{pods}\n\n"
+        return info + (
             f"For more information, run `kubectl describe rayjob -n {namespace} {name}` "
             f"or `kubectl logs -n {namespace} job/{name}` in your cluster."
         )

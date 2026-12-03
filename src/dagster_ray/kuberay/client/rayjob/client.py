@@ -146,6 +146,103 @@ class RayJobClient(BaseKubeRayClient[RayJobStatus]):
             f"Last status: {status}"
         )
 
+    def describe_pods(
+        self, name: str, namespace: str, status: RayJobStatus | dict[str, Any], tail_lines: int = 50
+    ) -> str:
+        """Describe the pods behind a `RayJob`, for debugging a Ray job that failed or ran twice.
+
+        Lists the containers of the `RayCluster`'s pods with their restarts and last termination reason (e.g.
+        `OOMKilled`), with the logs from before a restart, and the submitter pods with the end of their logs. In
+        `K8sJobMode` the submitter follows the Ray job, so its logs hold the job's output.
+
+        A restarted Ray head loses its Ray jobs. KubeRay's submitter then submits the job again, so the entrypoint
+        runs twice. The description says so when a head container has restarted.
+
+        Best effort: reading pods needs `get`/`list` on `pods` and `get` on `pods/log`. Without them, or on any other
+        error, the description says what it could not read instead of raising.
+
+        Parameters:
+            name (str): The name of the `RayJob` resource
+            namespace (str): The namespace of the `RayJob` resource
+            status (RayJobStatus): The `RayJob` status, which names its `RayCluster`
+            tail_lines (int): How many lines of each log to include
+        """
+        lines: list[str] = []
+        status = cast(RayJobStatus, status)
+
+        if cluster := status.get("rayClusterName"):
+            lines += self._describe_ray_pods(cluster, namespace, tail_lines)
+
+        # KubeRay names the submitter Job after the RayJob; HTTPMode, SidecarMode and InteractiveMode have none
+        for pod in self._list_pods(namespace, f"job-name={name}", lines):
+            restarts = sum(c.restart_count for c in pod.status.container_statuses or [])
+            lines.append(f"Submitter pod {pod.metadata.name}: phase={pod.status.phase}, restarts={restarts}")
+            lines += self._read_logs(pod.metadata.name, namespace, None, tail_lines, previous=False)
+
+        return "\n".join(lines)
+
+    def _describe_ray_pods(self, cluster: str, namespace: str, tail_lines: int) -> list[str]:
+        lines: list[str] = []
+        head_restarted = False
+
+        for pod in self._list_pods(namespace, f"ray.io/cluster={cluster}", lines):
+            is_head = (pod.metadata.labels or {}).get("ray.io/node-type") == "head"
+            # KubeRay runs Ray in the first container; the others are sidecars, such as the autoscaler
+            ray_container = pod.spec.containers[0].name if pod.spec and pod.spec.containers else None
+            for container in pod.status.container_statuses or []:
+                line = f"Ray pod {pod.metadata.name}, container {container.name}: restarts={container.restart_count}"
+                terminated = container.last_state.terminated if container.last_state else None
+                if terminated:
+                    line += (
+                        f", last terminated with {terminated.reason} (exit code {terminated.exit_code})"
+                        f" at {terminated.finished_at}"
+                    )
+                lines.append(line)
+
+                if container.restart_count:
+                    head_restarted |= is_head and container.name == ray_container
+                    lines.append(f"Logs of {container.name} before its last restart:")
+                    lines += self._read_logs(pod.metadata.name, namespace, container.name, tail_lines, previous=True)
+
+        if head_restarted:
+            lines.append(
+                f"The Ray head of RayCluster {namespace}/{cluster} restarted, which loses its Ray jobs. KubeRay's "
+                "submitter submits a lost job again, so its entrypoint may have run twice."
+            )
+        return lines
+
+    def _list_pods(self, namespace: str, label_selector: str, lines: list[str]) -> list[Any]:
+        """Pods matching `label_selector`, or none, with a note in `lines`, if they can't be listed."""
+        from kubernetes.client import ApiException
+
+        try:
+            return self._core_v1_api.list_namespaced_pod(namespace, label_selector=label_selector).items  # pyright: ignore[reportAttributeAccessIssue]
+        except ApiException as e:
+            if e.status == 403:
+                lines.append(f"Pods in namespace {namespace} could not be listed: missing `list` permission on `pods`.")
+            else:
+                lines.append(f"Pods matching {label_selector} could not be listed: {e.status} {e.reason}")
+        except Exception as e:
+            logger.exception(f"Failed to list pods matching {label_selector} in namespace {namespace}")
+            lines.append(f"Pods matching {label_selector} could not be listed: {e}")
+        return []
+
+    def _read_logs(self, pod: str, namespace: str, container: str | None, tail_lines: int, previous: bool) -> list[str]:
+        from kubernetes.client import ApiException
+
+        try:
+            logs = self._core_v1_api.read_namespaced_pod_log(
+                pod, namespace, container=container, tail_lines=tail_lines, previous=previous
+            )
+        except ApiException as e:
+            if e.status == 403:
+                return [f"Logs of pod {pod} could not be read: missing `get` permission on `pods/log`."]
+            return [f"Logs of pod {pod} could not be read: {e.status} {e.reason}"]
+        except Exception as e:
+            logger.exception(f"Failed to read the logs of pod {namespace}/{pod}")
+            return [f"Logs of pod {pod} could not be read: {e}"]
+        return [cast(str, logs).rstrip()]
+
     def get_job_submission_id(
         self, name: str, namespace: str, timeout: float, poll_interval: float = 1.0
     ) -> str | None:
