@@ -16,6 +16,11 @@ KUBERAY_FEATURES = [
         "[`RayJobSpec.pre_running_deadline_seconds`][dagster_ray.kuberay.configs.RayJobSpec.pre_running_deadline_seconds]",
         "1.6.0",
     ),
+    (
+        "[`RayClusterSpec.idle_termination_options`][dagster_ray.kuberay.configs.RayClusterSpec.idle_termination_options]",
+        "1.8.0",
+    ),
+    ("[`CollectorOptions.security_context`][dagster_ray.kuberay.configs.CollectorOptions.security_context]", "1.8.0"),
 ]
 
 

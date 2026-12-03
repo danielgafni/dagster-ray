@@ -10,8 +10,28 @@ import os
 import subprocess
 
 from mike import commands, git_utils, mkdocs_utils
-from mike.git_utils import GitEmptyCommit
+from mike.git_utils import GitEmptyCommit, GitError
 from mike.mkdocs_utils import docs_version_var
+
+# The main-branch and release workflows both push the docs branch, and can run at the same time.
+PUSH_ATTEMPTS = 5
+
+
+def deploy(cfg, args) -> bool:
+    """Commit the built site into its version directory on the docs branch. Returns whether anything changed."""
+    try:
+        with commands.deploy(
+            cfg,
+            args.version,
+            aliases=args.aliases,
+            update_aliases=args.update_aliases,
+            branch=args.branch,
+        ):
+            pass  # nothing to do — zensical already built into site_dir
+    except GitEmptyCommit:
+        print("Docs unchanged, nothing to deploy.")
+        return False
+    return True
 
 
 def main():
@@ -36,20 +56,22 @@ def main():
     cfg = mkdocs_utils.load_config(args.config_file)
 
     # Deploy using mike's git machinery — site_dir is already populated by zensical
-    try:
-        with commands.deploy(
-            cfg,
-            args.version,
-            aliases=args.aliases,
-            update_aliases=args.update_aliases,
-            branch=args.branch,
-        ):
-            pass  # nothing to do — zensical already built into site_dir
-    except GitEmptyCommit:
-        print("Docs unchanged, nothing to deploy.")
+    if not args.push:
+        deploy(cfg, args)
+        return
 
-    if args.push:
-        git_utils.push_branch(args.remote, args.branch)
+    for attempt in range(1, PUSH_ATTEMPTS + 1):
+        if not deploy(cfg, args):
+            return
+        try:
+            git_utils.push_branch(args.remote, args.branch)
+            return
+        except GitError as e:
+            if attempt == PUSH_ATTEMPTS:
+                raise
+            # another deployment pushed first: redo ours on top of it
+            print(f"Pushing {args.branch} failed (attempt {attempt}/{PUSH_ATTEMPTS}): {e}. Retrying.")
+            subprocess.run(["git", "fetch", args.remote, f"+{args.branch}:{args.branch}"], check=True)
 
 
 if __name__ == "__main__":

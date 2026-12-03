@@ -14,8 +14,9 @@ uv sync --all-extras --all-groups
 uv run prek install              # install pre-commit hooks
 
 # Tests (KubeRay tests need a cluster, so they only run in Dagger)
-dagger check 'test-core-*'       # tests outside tests/kuberay, one check per Python/Ray/Dagster combination
-dagger check 'test-kuberay*'     # KubeRay tests, each against its own k3s cluster
+dagger check 'test-core-*'       # tests outside tests/kuberay, for the latest Python/Ray/Dagster
+dagger check 'test-kuberay*'     # KubeRay tests against their own k3s cluster, for the latest versions
+# the rest of the matrix is skipped in dagger.toml; the `tests:full` PR label runs it (see .dagger/README.md)
 uv run pytest tests/test_pipes.py               # single test file, skips KubeRay tests that need a cluster
 uv run pytest tests/test_pipes.py::test_name -k "pattern"  # single test or pattern
 

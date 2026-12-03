@@ -193,6 +193,24 @@ class RayClusterClient(BaseKubeRayClient[RayClusterStatus]):
 
             raise TimeoutError(error_msg)
 
+    def wait_until_suspended(self, name: str, namespace: str, timeout: float, poll_interval: float = 5.0) -> None:
+        """Wait for a `RayCluster` asked to suspend to finish suspending, i.e. for all its Ray pods to be gone.
+
+        KubeRay suspends atomically: once it starts deleting the pods it finishes before a resume takes
+        effect, and until then the status still reports the old `ready` state and head service. Resuming
+        before this returns lets `wait_until_ready` return on that stale status.
+        """
+        start_time = time.time()
+        status = self.get_status(name=name, namespace=namespace, timeout=timeout, poll_interval=poll_interval)
+        while status.get("state") != "suspended":
+            if time.time() - start_time > timeout:
+                raise TimeoutError(
+                    f"Timed out ({timeout:.1f}s) waiting for RayCluster {namespace}/{name} to finish suspending. "
+                    f"Status: {status}"
+                )
+            time.sleep(poll_interval)
+            status = self.get_status(name=name, namespace=namespace, timeout=timeout, poll_interval=poll_interval)
+
     @contextmanager
     def port_forward(
         self,

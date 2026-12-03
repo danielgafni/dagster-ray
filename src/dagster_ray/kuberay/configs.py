@@ -89,9 +89,10 @@ DEFAULT_WORKER_GROUP_SPECS = [
 MISSING_IMAGE_MESSAGE = "Image is missing from the `RayCluster` spec, from the top-level Dagster resource config, and the Dagster run does not have a `dagster/image` tag. Please use one of these options to specify the image."
 
 
-# Minimum Ray versions KubeRay enforces for `authOptions`, from `ValidateRayClusterSpec`.
+# Minimum Ray versions KubeRay enforces for `authOptions` and `idleTerminationOptions`, from `ValidateRayClusterSpec`.
 MIN_RAY_VERSION_FOR_TOKEN_AUTH = "2.52.0"
 MIN_RAY_VERSION_FOR_K8S_TOKEN_AUTH = "2.55.0"
+MIN_RAY_VERSION_FOR_IDLE_TERMINATION = "2.60.0"
 
 
 class AuthOptions(dg.PermissiveConfig):
@@ -215,10 +216,17 @@ class CollectorOptions(dg.PermissiveConfig):
     Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
     """
 
-    image: str | None = None
+    image: str | None = Field(
+        default=None,
+        description="Collector container image. Required in KubeRay 1.7.x. From KubeRay 1.8.0 it defaults to the operator's `collectorImage` Helm value, which matches the operator version.",
+    )
     image_pull_policy: str | None = None
     resources: dict[str, Any] | None = None
     env: list[dict[str, Any]] | None = None
+    security_context: dict[str, Any] | None = Field(
+        default=None,
+        description="Kubernetes `SecurityContext` for the collector container. Requires KubeRay 1.8.0: older operators prune the field without an error.",
+    )
 
     def to_k8s(self) -> dict[str, Any]:
         """Convert into Kubernetes manifests in camelCase format"""
@@ -229,6 +237,7 @@ class CollectorOptions(dg.PermissiveConfig):
                     "imagePullPolicy": self.image_pull_policy,
                     "resources": self.resources,
                     "env": self.env,
+                    "securityContext": self.security_context,
                 }
             ),
             self.model_extra,
@@ -260,6 +269,40 @@ class HistoryServerOptions(dg.PermissiveConfig):
             ),
             self.model_extra,
         )
+
+
+class IdleTerminationOptions(dg.PermissiveConfig):
+    """[IdleTerminationOptions](https://ray-project.github.io/kuberay/reference/api/#idleterminationoptions) for the Ray cluster.
+
+    Once no Ray driver has been connected for `timeout_seconds`, the Ray Autoscaler suspends or deletes the `RayCluster`. A Dagster step connected to the cluster counts as a driver.
+
+    !!! warning "Requires KubeRay 1.8.0"
+        Older operators prune the field without an error. KubeRay also requires `enable_in_tree_autoscaling=True`, autoscaler v2 (`autoscaler_options={"version": "v2", ...}`) and `ray_version` 2.60.0 or later; `RayClusterSpec` checks these at config time. KubeRay rejects the field for `RayJob` and `RayService`, so it cannot be used with [`KubeRayInteractiveJob`][dagster_ray.kuberay.KubeRayInteractiveJob]. See [Idle Termination](../tutorial/kuberay.md#idle-termination).
+
+    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
+    """
+
+    timeout_seconds: int = Field(
+        ge=0,
+        description="Seconds without a connected Ray driver after which the `RayCluster` is terminated.",
+    )
+    policy: Literal["Suspend", "Delete"] = Field(
+        default="Suspend",
+        description="`Suspend` deletes the Ray pods and keeps the `RayCluster` (KubeRay's default). With cluster sharing, [`KubeRayCluster`][dagster_ray.kuberay.KubeRayCluster] resumes it for the next matching step. `Delete` deletes the `RayCluster`.",
+    )
+
+    def to_k8s(self) -> dict[str, Any]:
+        """Convert into Kubernetes manifests in camelCase format"""
+        return merge_extra_k8s_fields(
+            remove_none_from_dict({"timeoutSeconds": self.timeout_seconds, "policy": self.policy}),
+            self.model_extra,
+        )
+
+
+def _head_container_env(head_group_spec: Mapping[str, Any], name: str) -> str | None:
+    """The value of `name` in the Ray head container's env, the container KubeRay treats as the Ray container."""
+    containers = head_group_spec.get("template", {}).get("spec", {}).get("containers") or [{}]
+    return next((var.get("value") for var in containers[0].get("env") or [] if var.get("name") == name), None)
 
 
 class RayClusterSpec(dg.PermissiveConfig):
@@ -294,6 +337,30 @@ class RayClusterSpec(dg.PermissiveConfig):
         default=None,
         description="History server collector sidecar settings for the `RayCluster`. See [HistoryServerOptions](https://ray-project.github.io/kuberay/reference/api/#historyserveroptions).",
     )
+    idle_termination_options: IdleTerminationOptions | None = Field(
+        default=None,
+        description="Suspend or delete the `RayCluster` once no Ray driver has been connected for a while. See [IdleTerminationOptions](https://ray-project.github.io/kuberay/reference/api/#idleterminationoptions). Requires KubeRay 1.8.0: older operators prune the field without an error.",
+    )
+
+    def _require_ray_version(self, feature: str, minimum: str) -> Version:
+        """Parse `ray_version`, which KubeRay requires to be set and at least `minimum` for `feature`."""
+        if self.ray_version is None:
+            raise ValueError(
+                f"{feature} requires ray_version to be set (Ray {minimum} or later). Without it KubeRay marks "
+                "the RayCluster spec invalid and never reconciles it, so it never reports a status."
+            )
+
+        try:
+            ray_version = Version(self.ray_version)
+        except InvalidVersion:
+            raise ValueError(
+                f"ray_version {self.ray_version!r} is not a valid version, and {feature} requires KubeRay to parse it."
+            ) from None
+
+        if ray_version < Version(minimum):
+            raise ValueError(f"{feature} requires Ray {minimum} or later, got ray_version={self.ray_version!r}.")
+
+        return ray_version
 
     @model_validator(mode="after")
     def _validate_auth_options(self) -> Self:
@@ -318,26 +385,7 @@ class RayClusterSpec(dg.PermissiveConfig):
                 )
             return self
 
-        if self.ray_version is None:
-            raise ValueError(
-                "auth_options.mode='token' requires ray_version to be set (Ray "
-                f"{MIN_RAY_VERSION_FOR_TOKEN_AUTH} or later). Without it KubeRay marks the RayCluster "
-                "spec invalid and never reconciles it, so it never reports a status."
-            )
-
-        try:
-            ray_version = Version(self.ray_version)
-        except InvalidVersion:
-            raise ValueError(
-                f"ray_version {self.ray_version!r} is not a valid version, and auth_options.mode='token' "
-                "requires KubeRay to parse it."
-            ) from None
-
-        if ray_version < Version(MIN_RAY_VERSION_FOR_TOKEN_AUTH):
-            raise ValueError(
-                f"auth_options.mode='token' requires Ray {MIN_RAY_VERSION_FOR_TOKEN_AUTH} or later, got "
-                f"ray_version={self.ray_version!r}."
-            )
+        ray_version = self._require_ray_version("auth_options.mode='token'", MIN_RAY_VERSION_FOR_TOKEN_AUTH)
 
         if k8s_token_auth:
             if self.auth_options.secret_name is not None:
@@ -350,6 +398,31 @@ class RayClusterSpec(dg.PermissiveConfig):
                     "auth_options.enable_k8s_token_auth requires Ray "
                     f"{MIN_RAY_VERSION_FOR_K8S_TOKEN_AUTH} or later, got ray_version={self.ray_version!r}."
                 )
+
+        return self
+
+    @model_validator(mode="after")
+    def _validate_idle_termination_options(self) -> Self:
+        """Reject `idle_termination_options` setups KubeRay refuses, at config time.
+
+        Same failure mode as `auth_options`: KubeRay's controller marks the spec invalid and never
+        reconciles it. These mirror `validateIdleTermination` from KubeRay 1.8.0.
+        """
+        if self.idle_termination_options is None:
+            return self
+
+        if not self.enable_in_tree_autoscaling:
+            raise ValueError("idle_termination_options requires enable_in_tree_autoscaling=True.")
+
+        autoscaler_v2 = self.autoscaler_options.get("version") == "v2" or _head_container_env(
+            self.head_group_spec, "RAY_ENABLE_AUTOSCALER_V2"
+        ) in ("1", "true")
+        if not autoscaler_v2:
+            raise ValueError(
+                "idle_termination_options requires autoscaler v2. Set autoscaler_options['version'] to 'v2'."
+            )
+
+        self._require_ray_version("idle_termination_options", MIN_RAY_VERSION_FOR_IDLE_TERMINATION)
 
         return self
 
@@ -407,6 +480,9 @@ class RayClusterSpec(dg.PermissiveConfig):
                     "networkPolicy": self.network_policy.to_k8s() if self.network_policy is not None else None,
                     "historyServerOptions": self.history_server_options.to_k8s()
                     if self.history_server_options is not None
+                    else None,
+                    "idleTerminationOptions": self.idle_termination_options.to_k8s()
+                    if self.idle_termination_options is not None
                     else None,
                 }
             ),
@@ -490,18 +566,26 @@ class RayJobSpec(dg.PermissiveConfig):
     suspend: bool | None = None
 
     @model_validator(mode="after")
-    def _reject_k8s_token_auth(self) -> Self:
-        """KubeRay rejects `enableK8sTokenAuth` for `RayJob` outright rather than ignoring it.
+    def _reject_raycluster_only_options(self) -> Self:
+        """KubeRay rejects `enableK8sTokenAuth` and `idleTerminationOptions` for `RayJob` outright rather than ignoring them.
 
         As with the `RayCluster` checks, the rejection happens in the controller, so without this the
         `RayJob` is created and then parked in `ValidationFailed`.
         """
-        auth_options = self.ray_cluster_spec.auth_options if self.ray_cluster_spec is not None else None
+        if self.ray_cluster_spec is None:
+            return self
 
+        auth_options = self.ray_cluster_spec.auth_options
         if auth_options is not None and auth_options.enable_k8s_token_auth:
             raise ValueError(
                 "KubeRay does not support auth_options.enable_k8s_token_auth for RayJob and marks the "
                 "spec invalid. Use KubeRayCluster for Kubernetes-delegated token auth."
+            )
+
+        if self.ray_cluster_spec.idle_termination_options is not None:
+            raise ValueError(
+                "KubeRay does not support idle_termination_options for RayJob and marks the spec invalid. "
+                "Use KubeRayCluster to terminate idle clusters."
             )
 
         return self

@@ -20,9 +20,12 @@ NAMESPACE = os.getenv("PYTEST_KUBERAY_NAMESPACE", "ray")
 
 # keeps each test Ray pod small, so CI nodes don't run out of CPU; the tests mostly wait on I/O.
 # The limit is a whole CPU because `ray start` is single-threaded and starts twice as slow on half a CPU.
+# The memory limit leaves room for a run worker or steps next to Ray's own processes on a head: at 2Gi, Ray's memory
+# monitor or the kernel killed them in CI (Python 3.14, Ray 2.60). A restarted head loses its jobs, and KubeRay's
+# retried submitter then runs the same entrypoint again. Requests stay low, so scheduling is unaffected.
 RAY_POD_RESOURCES = {
     "requests": {"cpu": "100m", "memory": "512Mi"},
-    "limits": {"cpu": "1", "memory": "2Gi"},
+    "limits": {"cpu": "1", "memory": "4Gi"},
 }
 # a custom resource every test Ray node has, for tests requesting entrypoint resources
 TEST_RAY_RESOURCE = "dagster_test"

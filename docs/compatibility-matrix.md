@@ -10,9 +10,9 @@ description: "The Python, Ray, Dagster and KubeRay versions dagster-ray supports
 | Dependency | Supported | Tested |
 |---|---|---|
 | Python | `>=3.10,<3.15` | 3.14, 3.13, 3.12, 3.11, 3.10 |
-| Ray | `>=2.58.0` | 2.59.0, 2.58.0 |
+| Ray | `>=2.58.0` | 2.60.1, 2.59.0, 2.58.0 |
 | Dagster | `>=1.12.0` | 1.13.15, 1.12.12 |
-| KubeRay | `>=1.3.0` | 1.7.0, 1.6.2, 1.3.0 |
+| KubeRay | `>=1.3.0` | 1.8.0, 1.7.0, 1.6.2, 1.3.0 |
 
 KubeRay is tested with Kubernetes 1.31.9.
 
@@ -26,3 +26,5 @@ These features need a newer KubeRay than the minimum:
 | [`AuthOptions.secret_name`][dagster_ray.kuberay.configs.AuthOptions.secret_name] | 1.6.0 |
 | [`RayClusterSpec.upgrade_strategy`][dagster_ray.kuberay.configs.RayClusterSpec.upgrade_strategy] | 1.6.0 |
 | [`RayJobSpec.pre_running_deadline_seconds`][dagster_ray.kuberay.configs.RayJobSpec.pre_running_deadline_seconds] | 1.6.0 |
+| [`RayClusterSpec.idle_termination_options`][dagster_ray.kuberay.configs.RayClusterSpec.idle_termination_options] | 1.8.0 |
+| [`CollectorOptions.security_context`][dagster_ray.kuberay.configs.CollectorOptions.security_context] | 1.8.0 |

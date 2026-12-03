@@ -17,6 +17,12 @@ on:
 env:
   UV_SYSTEM_PYTHON: "1"
 
+# Merges close together otherwise push the docs branch concurrently, and all but one push is
+# rejected. A newer pending run replaces an older one, which is fine: only the latest main matters.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   publish-main-docs:
     name: Publish Main Docs

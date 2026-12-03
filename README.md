@@ -21,16 +21,16 @@
 > [!NOTE]
 > This project is ready for production use, but some APIs may change between minor releases.
 
-Learn more in the [docs](https://danielgafni.github.io/dagster-ray)
+Learn more in the [docs](https://danielgafni.github.io/dagster-ray/latest/)
 
 ## 🚀 Key Features
 
 - **🎯 Run Launchers & Executors**: Submit Dagster runs or individual steps by submitting Ray jobs
 - **🔧 Ray Resources**: Automatically create and destroy ephemeral Ray clusters and connect to them in client mode
 - **📡 Dagster Pipes Integration**: Submit external scripts as Ray jobs, stream back logs and rich Dagster metadata
-- **☸️ KubeRay Support**: Utilize `RayJob` and `RayCluster` custom resources in client or job submission mode ([tutorial](https://danielgafni.github.io/dagster-ray/tutorial/kuberay))
-- **🏭 Production Ready**: Tested against a [matrix of core dependencies](https://danielgafni.github.io/dagster-ray/compatibility-matrix), integrated with Dagster+
-- **⚡ Instant Startup**: Leverage `RayCluster` with [Cluster Sharing](https://danielgafni.github.io/dagster-ray/tutorial/kuberay/#cluster-sharing) for lightning-fast development cycles with zero cold start times (intended for development environments)
+- **☸️ KubeRay Support**: Utilize `RayJob` and `RayCluster` custom resources in client or job submission mode ([tutorial](https://danielgafni.github.io/dagster-ray/latest/tutorial/kuberay/))
+- **🏭 Production Ready**: Tested against a [matrix of core dependencies](https://danielgafni.github.io/dagster-ray/latest/compatibility-matrix/), integrated with Dagster+
+- **⚡ Instant Startup**: Leverage `RayCluster` with [Cluster Sharing](https://danielgafni.github.io/dagster-ray/latest/tutorial/kuberay/#cluster-sharing) for lightning-fast development cycles with zero cold start times (intended for development environments)
 
 ## 📦 Installation
 
@@ -40,11 +40,11 @@ pip install dagster-ray
 
 ## 📚 Docs
 
-**📖 [Full Documentation](https://danielgafni.github.io/dagster-ray)**
+**📖 [Full Documentation](https://danielgafni.github.io/dagster-ray/latest/)**
 
-- **[Tutorial](https://danielgafni.github.io/dagster-ray/tutorial/)**: Step-by-step guide with examples
-- **[API Reference](https://danielgafni.github.io/dagster-ray/api/)**: Complete API reference
-- **[Changelog](https://danielgafni.github.io/dagster-ray/changelog)**: History of changes and links to docs for older `dagster-ray` releases.
+- **[Tutorial](https://danielgafni.github.io/dagster-ray/latest/tutorial/)**: Step-by-step guide with examples
+- **[API Reference](https://danielgafni.github.io/dagster-ray/latest/api/)**: Complete API reference
+- **[Changelog](https://danielgafni.github.io/dagster-ray/latest/changelog/)**: History of changes and links to docs for older `dagster-ray` releases.
 
 ## 👥 Who is using `dagster-ray`?
 

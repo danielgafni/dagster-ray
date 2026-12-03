@@ -2,11 +2,12 @@ from dagger import check, function, generate, object_type
 from dagger_clients.core import Changeset, Directory, Workspace, core
 
 from dagster_ray_dev.compatibility import COMPATIBILITY_MATRIX_PATH, compatibility_matrix
+from dagster_ray_dev.default_checks import DAGGER_TOML_PATH, skipped_checks, with_skipped_checks
 from dagster_ray_dev.dev_env import REPO_DIR, dev_env, pyright_python_version, ruff_version
 from dagster_ray_dev.image import Image
 from dagster_ray_dev.kuberay import KuberayCluster
 from dagster_ray_dev.test_job import TestJob
-from dagster_ray_dev.test_matrix import MATRIX, add_test_checks
+from dagster_ray_dev.test_matrix import MATRIX, add_test_checks, matrix_checks
 
 # zensical requires Python 3.11+, newer than the oldest Python dagster-ray supports
 DOCS_PYTHON_VERSION = "3.14"
@@ -96,10 +97,18 @@ class DagsterRayDev:
         return self.repo.with_new_file(COMPATIBILITY_MATRIX_PATH, page).changes(self.repo)
 
     @function
+    @generate
+    async def gen_default_checks(self) -> Changeset:
+        """Skip the test checks for all but the latest versions in test-matrix.toml in dagger.toml."""
+        dagger_toml = await self.repo.file(DAGGER_TOML_PATH).contents()
+        updated = with_skipped_checks(dagger_toml, skipped_checks(matrix_checks(MATRIX)))
+        return self.repo.with_new_file(DAGGER_TOML_PATH, updated).changes(self.repo)
+
+    @function
     def image(
         self,
         python_version: str = "3.13",
-        ray_version: str = "2.59.0",
+        ray_version: str = "2.60.1",
         dagster_version: str = "1.13.15",
     ) -> Image:
         """dagster-ray for one Python, Ray and Dagster version."""
@@ -111,7 +120,7 @@ class DagsterRayDev:
         )
 
     @function
-    def kuberay(self, version: str = "1.7.0", kubernetes_version: str = "1.31.9") -> KuberayCluster:
+    def kuberay(self, version: str = "1.8.0", kubernetes_version: str = "1.31.9") -> KuberayCluster:
         """A k3s cluster with the KubeRay operator."""
         return KuberayCluster(version=version, kubernetes_version=kubernetes_version)
 
@@ -119,9 +128,9 @@ class DagsterRayDev:
     def test_job(
         self,
         python_version: str = "3.13",
-        ray_version: str = "2.59.0",
+        ray_version: str = "2.60.1",
         dagster_version: str = "1.13.15",
-        kuberay_version: str = "1.7.0",
+        kuberay_version: str = "1.8.0",
         kubernetes_version: str = "1.31.9",
     ) -> TestJob:
         """The test suite for one Python, Ray and Dagster version against one KubeRay version."""
@@ -138,9 +147,9 @@ class DagsterRayDev:
     async def test(
         self,
         python_version: str = "3.13",
-        ray_version: str = "2.59.0",
+        ray_version: str = "2.60.1",
         dagster_version: str = "1.13.15",
-        kuberay_version: str = "1.7.0",
+        kuberay_version: str = "1.8.0",
     ) -> None:
         """Run the tests for one version combination against KubeRay in k3s. See `test-job run`."""
         await self.test_job(python_version, ray_version, dagster_version, kuberay_version).run()

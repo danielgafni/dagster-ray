@@ -4,11 +4,12 @@ import time
 import warnings
 from datetime import datetime, timedelta
 from typing import Any, cast
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import dagster as dg
 import pytest
 import ray  # noqa: TID253
+from packaging.version import Version
 from pytest_kubernetes.providers import AClusterManager
 from tempenv import TemporaryEnvironment
 
@@ -22,7 +23,14 @@ from dagster_ray.kuberay import (
     cleanup_expired_kuberay_clusters,
 )
 from dagster_ray.kuberay.client import RayClusterClient
-from dagster_ray.kuberay.configs import ClusterSharing, ClusterSharingHeartbeat, RayClusterSpec
+from dagster_ray.kuberay.configs import (
+    DEFAULT_AUTOSCALER_OPTIONS,
+    MIN_RAY_VERSION_FOR_IDLE_TERMINATION,
+    ClusterSharing,
+    ClusterSharingHeartbeat,
+    IdleTerminationOptions,
+    RayClusterSpec,
+)
 from dagster_ray.kuberay.jobs import delete_kuberay_clusters
 from dagster_ray.kuberay.ops import DeleteKubeRayClustersConfig, RayClusterRef
 from dagster_ray.kuberay.utils import k8s_service_fqdn
@@ -175,6 +183,7 @@ def ensure_kuberay_cluster_correctness(
     ray_cluster: KubeRayCluster,
     k8s_with_kuberay: AClusterManager,
     context: dg.AssetExecutionContext,
+    created_by_this_run: bool = True,
 ):
     with k8s_with_kuberay.port_forwarding(
         target=f"svc/{ray_cluster.name}-head-svc",
@@ -196,8 +205,9 @@ def ensure_kuberay_cluster_correctness(
         # not in localhost
         assert ray_cluster.name in ray.get(get_hostname.remote())
 
-        ray_cluster_description = ray_cluster.client.get(ray_cluster.name, namespace=ray_cluster.namespace)
-        assert ray_cluster_description["metadata"]["labels"]["dagster/run-id"] == context.run_id
+        if created_by_this_run:
+            ray_cluster_description = ray_cluster.client.get(ray_cluster.name, namespace=ray_cluster.namespace)
+            assert ray_cluster_description["metadata"]["labels"]["dagster/run-id"] == context.run_id
 
 
 def test_kuberay_cluster_resource(
@@ -598,6 +608,120 @@ def test_cluster_sharing_cleanup_expired(
     assert len(clusters) == 0
 
 
+MIN_KUBERAY_VERSION_FOR_IDLE_TERMINATION = "1.8.0"
+IDLE_TERMINATION_TIMEOUT_SECONDS = 10
+
+
+def _wait_for(predicate, timeout: float, message: str) -> None:
+    deadline = time.monotonic() + timeout
+    while not predicate():
+        if time.monotonic() > deadline:
+            raise AssertionError(message)
+        time.sleep(2)
+
+
+@pytest.mark.parametrize("policy", ["Delete", "Suspend"])
+def test_cluster_sharing_with_idle_termination(
+    policy: str,
+    kuberay_version: str,
+    ray_version: str,
+    dagster_ray_image: str,
+    k8s_with_kuberay: AClusterManager,
+    raycluster_client_resource: KubeRayClusterClientResource,
+    raycluster_client: RayClusterClient,
+    head_group_spec: dict[str, Any],
+    shared_clusters_cleanup,
+):
+    """A shared cluster outlives its step, so idle termination is what eventually stops it.
+
+    With `Delete` the Ray Autoscaler deletes the `RayCluster`. With `Suspend` it sets
+    `spec.idleSuspend`, and the next step resumes the same cluster.
+    """
+    if Version(kuberay_version) < Version(MIN_KUBERAY_VERSION_FOR_IDLE_TERMINATION):
+        pytest.skip(f"KubeRay {MIN_KUBERAY_VERSION_FOR_IDLE_TERMINATION}+ is required for idle termination")
+    if Version(ray_version) < Version(MIN_RAY_VERSION_FOR_IDLE_TERMINATION):
+        pytest.skip(f"Ray {MIN_RAY_VERSION_FOR_IDLE_TERMINATION}+ is required for idle termination")
+
+    def make_resource() -> KubeRayCluster:
+        return KubeRayCluster(
+            image=dagster_ray_image,
+            # connected from the asset, through port-forwarding
+            lifecycle=Lifecycle(connect=False),
+            client=raycluster_client_resource,
+            ray_cluster=RayClusterConfig(
+                metadata={"namespace": NAMESPACE, "labels": TESTING_LABELS},
+                spec=RayClusterSpec(
+                    head_group_spec=head_group_spec,
+                    worker_group_specs=[],
+                    ray_version=ray_version,
+                    enable_in_tree_autoscaling=True,
+                    autoscaler_options={
+                        **DEFAULT_AUTOSCALER_OPTIONS,
+                        "version": "v2",
+                        # the defaults are too small for the v2 autoscaler process
+                        "resources": {
+                            "limits": {"cpu": "500m", "memory": "512Mi"},
+                            "requests": {"cpu": "50m", "memory": "256Mi"},
+                        },
+                    },
+                    idle_termination_options=IdleTerminationOptions(
+                        timeout_seconds=IDLE_TERMINATION_TIMEOUT_SECONDS,
+                        policy=policy,  # pyright: ignore[reportArgumentType]
+                    ),
+                ),
+            ),
+            redis_port=get_random_free_port(),
+            cluster_sharing=ClusterSharing(enabled=True),
+        )
+
+    @dg.asset
+    def my_asset(context: dg.AssetExecutionContext, ray_cluster: RayResource) -> None:
+        # a connected Dagster step is a Ray driver, so the cluster is not idle while it runs
+        assert isinstance(ray_cluster, KubeRayCluster)
+        ensure_kuberay_cluster_correctness(ray_cluster, k8s_with_kuberay, context, created_by_this_run=False)
+
+    res = dg.materialize([my_asset], resources={"ray_cluster": make_resource()})
+    assert res.success
+
+    # the sharing lock is alive, so dagster-ray left the cluster running
+    (cluster,) = raycluster_client.list(namespace=NAMESPACE, label_selector=f"dagster/run-id={res.run_id}")["items"]
+    name = cluster["metadata"]["name"]
+    assert cluster["spec"]["idleTerminationOptions"] == {
+        "timeoutSeconds": IDLE_TERMINATION_TIMEOUT_SECONDS,
+        "policy": policy,
+    }
+
+    # the autoscaler checks for idleness periodically, on top of the timeout
+    timeout = 180
+    if policy == "Delete":
+        _wait_for(
+            lambda: not raycluster_client.get(name=name, namespace=NAMESPACE),
+            timeout,
+            f"RayCluster {name} was not deleted after being idle",
+        )
+        return
+
+    _wait_for(
+        lambda: raycluster_client.get(name=name, namespace=NAMESPACE).get("spec", {}).get("idleSuspend") is True,
+        timeout,
+        f"RayCluster {name} was not suspended after being idle",
+    )
+
+    # the next step resumes the suspended cluster and runs Ray tasks on it
+    res_2 = dg.materialize([my_asset], resources={"ray_cluster": make_resource()})
+    assert res_2.success
+    assert not raycluster_client.list(namespace=NAMESPACE, label_selector=f"dagster/run-id={res_2.run_id}")["items"], (
+        "a new cluster was created instead of resuming the suspended one"
+    )
+
+    resumed = raycluster_client.get(name=name, namespace=NAMESPACE)
+    assert resumed["spec"]["idleSuspend"] is False
+    assert {lock.run_id for lock in ClusterSharingLock.parse_all_locks(resumed["metadata"]["annotations"])} == {
+        res.run_id,
+        res_2.run_id,
+    }
+
+
 def test_delete_kuberay_clusters_job(
     ray_cluster_resource_skip_cleanup: KubeRayCluster,
     k8s_with_kuberay: AClusterManager,
@@ -705,6 +829,86 @@ def test_place_sharing_lock_patches_annotation_in_place():
             }
         ],
     )
+
+
+def test_find_shared_cluster_prefers_running_clusters():
+    """Idle-suspended clusters come after running ones, since resuming them takes a cluster startup.
+    Clusters suspended via `spec.suspend` are skipped: dagster-ray must not override that."""
+    resource = MagicMock()
+    resource.namespace = "ray"
+    resource.client.list.return_value = {
+        "items": [
+            {"metadata": {"name": "suspended"}, "spec": {"suspend": True}},
+            # set by the Ray Autoscaler under `idleTerminationOptions.policy: Suspend` (KubeRay 1.8.0)
+            {"metadata": {"name": "idle-suspended"}, "spec": {"idleSuspend": True}},
+            {"metadata": {"name": "resumed"}, "spec": {"suspend": False, "idleSuspend": False}},
+            {"metadata": {"name": "running"}, "spec": {}},
+        ]
+    }
+
+    found = KubeRayCluster._find_shared_cluster(resource, "dagster/cluster-sharing=true")
+
+    assert [cluster["metadata"]["name"] for cluster in found] == ["resumed", "running", "idle-suspended"]
+    resource.client.list.assert_called_once_with(label_selector="dagster/cluster-sharing=true", namespace="ray")
+
+
+def test_use_existing_cluster_resumes_an_idle_suspended_cluster():
+    """The sharing lock goes on first, so the garbage collection sensor can't delete the cluster
+    while it resumes. The resume waits for an in-progress suspension to finish: until then the
+    status still shows the old head as ready, and `wait` would return on it."""
+    resource = MagicMock()
+    resource.name = "shared"
+    resource.namespace = "ray"
+    resource.timeout = 600.0
+    resource.poll_interval = 1.0
+    context = MagicMock()
+
+    KubeRayCluster._use_existing_cluster(
+        resource, context, {"metadata": {"name": "shared"}, "spec": {"idleSuspend": True}}
+    )
+
+    assert resource._name == "shared"
+    # mock_calls records both in call order
+    relevant = ("_place_sharing_lock", "client.wait_until_suspended", "client.update_json_patch")
+    assert [c for c in resource.mock_calls if c[0] in relevant] == [
+        call._place_sharing_lock(context),
+        call.client.wait_until_suspended("shared", namespace="ray", timeout=600.0, poll_interval=1.0),
+        call.client.update_json_patch(
+            name="shared",
+            namespace="ray",
+            body=[{"op": "replace", "path": "/spec/idleSuspend", "value": False}],
+        ),
+    ]
+
+
+def test_use_existing_cluster_leaves_a_running_cluster_alone():
+    resource = MagicMock()
+
+    KubeRayCluster._use_existing_cluster(resource, MagicMock(), {"metadata": {"name": "shared"}, "spec": {}})
+
+    resource._place_sharing_lock.assert_called_once()
+    resource.client.wait_until_suspended.assert_not_called()
+    resource.client.update_json_patch.assert_not_called()
+
+
+def test_wait_until_suspended_waits_for_the_pods_to_be_gone() -> None:
+    """KubeRay keeps reporting `ready` while it deletes the pods, and only sets `suspended` once they are gone."""
+    client = RayClusterClient.__new__(RayClusterClient)
+    client.get_status = MagicMock(  # type: ignore[method-assign]
+        side_effect=[{"state": "ready"}, {"state": "ready"}, {"state": "suspended"}]
+    )
+
+    client.wait_until_suspended("shared", "ray", timeout=10, poll_interval=0)
+
+    assert client.get_status.call_count == 3
+
+
+def test_wait_until_suspended_times_out() -> None:
+    client = RayClusterClient.__new__(RayClusterClient)
+    client.get_status = MagicMock(return_value={"state": "ready"})  # type: ignore[method-assign]
+
+    with pytest.raises(TimeoutError, match="finish suspending"):
+        client.wait_until_suspended("shared", "ray", timeout=0.3, poll_interval=0.1)
 
 
 def test_renew_sharing_lock_preserves_created_at():
