@@ -23,6 +23,8 @@ def _excluded(versions: Versions, excludes: list[dict[str, str]]) -> bool:
 class Matrix(NamedTuple):
     kubernetes: str
     versions: list[Versions]
+    # the latest version of everything, the combination tested by default
+    latest: Versions
 
 
 def expand(config_toml: str) -> Matrix:
@@ -58,4 +60,6 @@ def expand(config_toml: str) -> Matrix:
         missing = set(versions) - {getattr(v, name) for v in matrix}
         if missing:
             raise ValueError(f"{name} versions {sorted(missing)} are excluded from every combination")
-    return Matrix(kubernetes=config["kubernetes"], versions=matrix)
+    if latest not in matrix:
+        raise ValueError(f"the latest versions {latest} are excluded, but they are what runs by default")
+    return Matrix(kubernetes=config["kubernetes"], versions=matrix, latest=latest)

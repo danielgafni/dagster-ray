@@ -85,6 +85,11 @@ type ModuleTypes {
             .withDescription("The built documentation site.")
         )
         .withFunction(
+          function("gen_default_checks", typeDef.withObject("Changeset"))
+            .withDescription("Skip the test checks for all but the latest versions in test-matrix.toml in dagger.toml.")
+            .withGenerator
+        )
+        .withFunction(
           function("gen_docs", typeDef.withObject("Changeset"))
             .withDescription("Generate docs/compatibility_matrix.md from pyproject.toml and test-matrix.toml.")
             .withGenerator

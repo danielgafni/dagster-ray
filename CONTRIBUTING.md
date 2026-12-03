@@ -46,9 +46,11 @@ Tests run as [Dagger](https://dagger.io) checks, the same ones CI runs (see [.da
 devenv shell
 dagger check                       # everything CI runs
 dagger check 'test-core-*'         # tests outside tests/kuberay
-dagger check 'test-kuberay*'       # KubeRay tests, each against its own k3s cluster
+dagger check 'test-kuberay*'       # KubeRay tests, against their own k3s cluster
 dagger check -l                    # list checks
 ```
+
+Only the test checks for the latest Python, Ray, Dagster and KubeRay versions run by default. Add the `tests:full` label to a pull request to run the rest of the test matrix. See [.dagger/README.md](.dagger/README.md#test-matrix).
 
 `uv run pytest` runs the tests that need neither Kubernetes nor a container image. It skips the KubeRay tests that need a cluster.
 
