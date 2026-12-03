@@ -5,15 +5,14 @@ The `in_kubernetes` tests launch runs in real `RayJob`s.
 """
 
 import copy
-import logging
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import datetime
 
 import dagster as dg
 import pytest
 import yaml
-from dagster import DagsterEventType
 from dagster._core.launcher import LaunchRunContext
 from dagster._core.launcher.base import WorkerStatus
 from dagster._core.storage.dagster_run import DagsterRunStatus
@@ -23,6 +22,7 @@ from dagster_ray.kuberay import KubeRayRunLauncher, kuberay_executor
 from dagster_ray.kuberay.client import RayJobClient
 from dagster_ray.kuberay.run_launcher import get_ray_job_name
 from tests.kuberay.fake_rayjob_client import FakeRayJobClient
+from tests.kuberay.utils import NAMESPACE as RAYJOB_NAMESPACE
 from tests.kuberay.utils import ray_jobs_for_run
 
 NAMESPACE = "test-namespace"
@@ -152,35 +152,37 @@ def wait_for_run(
     )
 
 
-def run_failure_report(
-    instance: dg.DagsterInstance, run: dg.DagsterRun, rayjob_client: RayJobClient | None = None
-) -> str:
-    """Why a run failed: its failure and warning events with their errors, the status of each of its
-    `RayJob`s, then the run worker's debug info.
+def run_failure_report(instance: dg.DagsterInstance, run: dg.DagsterRun, rayjob_client: RayJobClient) -> str:
+    """Why a run failed: its event log with errors, the status of each of its `RayJob`s, and the pods and logs of
+    their submitters, which follow the Ray job's output.
 
     The worker's `RayJob` status alone says nothing about a failed step.
     """
-    failure_types = {DagsterEventType.STEP_FAILURE, DagsterEventType.RUN_FAILURE}
     lines = ["Run events:"]
     for entry in instance.all_logs(run.run_id):
         event = entry.dagster_event
-        error = getattr(event.event_specific_data, "error", None) if event is not None else None
-        level = entry.level if isinstance(entry.level, int) else logging.getLevelName(entry.level)
-        important = (isinstance(level, int) and level >= logging.WARNING) or error is not None
-        if not important and (event is None or event.event_type not in failure_types):
-            continue
         kind = event.event_type_value if event is not None else str(entry.level)
-        lines.append(f"{kind} {entry.step_key or ''}: {event.message if event is not None else entry.user_message}")
-        if error is not None:
+        message = event.message if event is not None else entry.user_message
+        lines.append(f"{datetime.fromtimestamp(entry.timestamp):%H:%M:%S} {kind} {entry.step_key or ''}: {message}")
+        if (error := getattr(event.event_specific_data, "error", None) if event is not None else None) is not None:
             lines.append(error.to_string())
 
-    if rayjob_client is not None:
-        lines.append("RayJobs:")
-        for ray_job in ray_jobs_for_run(rayjob_client, run.run_id):
-            step_key = ray_job["metadata"]["labels"].get("dagster/step-key", "(run worker)")
-            lines.append(f"{ray_job['metadata']['name']} {step_key}:\n{yaml.safe_dump(ray_job.get('status') or {})}")
+    from kubernetes.client import CoreV1Api
 
-    return "\n".join([*lines, instance.run_launcher.get_run_worker_debug_info(run) or ""])
+    core_api = CoreV1Api(rayjob_client.api_client)
+    for ray_job in ray_jobs_for_run(rayjob_client, run.run_id):
+        name = ray_job["metadata"]["name"]
+        step_key = ray_job["metadata"]["labels"].get("dagster/step-key", "(run worker)")
+        lines.append(f"RayJob {name} {step_key}:\n{yaml.safe_dump(ray_job.get('status') or {})}")
+        for pod in core_api.list_namespaced_pod(RAYJOB_NAMESPACE, label_selector=f"job-name={name}").items:
+            restarts = [status.restart_count for status in pod.status.container_statuses or []]
+            lines.append(f"Submitter pod {pod.metadata.name}: phase={pod.status.phase} restarts={restarts}")
+            try:
+                lines.append(core_api.read_namespaced_pod_log(pod.metadata.name, RAYJOB_NAMESPACE, tail_lines=200))
+            except Exception as e:
+                lines.append(f"could not read its logs: {e}")
+
+    return "\n".join(lines)
 
 
 def test_get_ray_job_name_fits_kuberay_limit():
@@ -254,14 +256,16 @@ def wait_until(condition: Callable[[], bool], timeout: float, message: str) -> N
         time.sleep(1)
 
 
-def test_kuberay_run_launcher_in_kubernetes(postgres_storage: dict, kuberay_launch_config: dict):
+def test_kuberay_run_launcher_in_kubernetes(
+    postgres_storage: dict, kuberay_launch_config: dict, rayjob_client: RayJobClient
+):
     with instance_in_kubernetes(postgres_storage, kuberay_launch_config) as instance:
         run_id = launch(instance, message_job, {"ops": {"check_message": {"config": {"message": SHELL_SENSITIVE}}}})
 
         status = wait_for_run(instance, run_id, {DagsterRunStatus.SUCCESS, DagsterRunStatus.FAILURE}, timeout=600)
         run = instance.get_run_by_id(run_id)
         assert run is not None
-        assert status == DagsterRunStatus.SUCCESS, run_failure_report(instance, run)
+        assert status == DagsterRunStatus.SUCCESS, run_failure_report(instance, run, rayjob_client)
 
 
 def test_kuberay_run_launcher_failure_in_kubernetes(
