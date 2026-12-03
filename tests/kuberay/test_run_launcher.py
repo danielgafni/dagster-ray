@@ -5,12 +5,15 @@ The `in_kubernetes` tests launch runs in real `RayJob`s.
 """
 
 import copy
+import logging
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 import dagster as dg
 import pytest
+import yaml
+from dagster import DagsterEventType
 from dagster._core.launcher import LaunchRunContext
 from dagster._core.launcher.base import WorkerStatus
 from dagster._core.storage.dagster_run import DagsterRunStatus
@@ -149,23 +152,34 @@ def wait_for_run(
     )
 
 
-def run_failure_report(instance: dg.DagsterInstance, run: dg.DagsterRun) -> str:
-    """Why a run failed: its failure events with their errors, then the run worker's debug info.
+def run_failure_report(
+    instance: dg.DagsterInstance, run: dg.DagsterRun, rayjob_client: RayJobClient | None = None
+) -> str:
+    """Why a run failed: its failure and warning events with their errors, the status of each of its
+    `RayJob`s, then the run worker's debug info.
 
     The worker's `RayJob` status alone says nothing about a failed step.
     """
-    lines = []
+    failure_types = {DagsterEventType.STEP_FAILURE, DagsterEventType.RUN_FAILURE}
+    lines = ["Run events:"]
     for entry in instance.all_logs(run.run_id):
         event = entry.dagster_event
-        if event is None or event.event_type_value not in ("STEP_FAILURE", "RUN_FAILURE", "ENGINE_EVENT"):
+        error = getattr(event.event_specific_data, "error", None) if event is not None else None
+        level = entry.level if isinstance(entry.level, int) else logging.getLevelName(entry.level)
+        important = (isinstance(level, int) and level >= logging.WARNING) or error is not None
+        if not important and (event is None or event.event_type not in failure_types):
             continue
-        data = event.event_specific_data
-        error = getattr(data, "error", None)
-        if event.event_type_value == "ENGINE_EVENT" and error is None:
-            continue
-        lines.append(f"{event.event_type_value} {event.step_key or ''}: {event.message}")
+        kind = event.event_type_value if event is not None else str(entry.level)
+        lines.append(f"{kind} {entry.step_key or ''}: {event.message if event is not None else entry.user_message}")
         if error is not None:
             lines.append(error.to_string())
+
+    if rayjob_client is not None:
+        lines.append("RayJobs:")
+        for ray_job in ray_jobs_for_run(rayjob_client, run.run_id):
+            step_key = ray_job["metadata"]["labels"].get("dagster/step-key", "(run worker)")
+            lines.append(f"{ray_job['metadata']['name']} {step_key}:\n{yaml.safe_dump(ray_job.get('status') or {})}")
+
     return "\n".join([*lines, instance.run_launcher.get_run_worker_debug_info(run) or ""])
 
 
@@ -323,7 +337,7 @@ def test_kuberay_run_launcher_with_kuberay_executor_in_kubernetes(
         status = wait_for_run(instance, run_id, {DagsterRunStatus.SUCCESS, DagsterRunStatus.FAILURE}, timeout=600)
         run = instance.get_run_by_id(run_id)
         assert run is not None
-        assert status == DagsterRunStatus.SUCCESS, run_failure_report(instance, run)
+        assert status == DagsterRunStatus.SUCCESS, run_failure_report(instance, run, rayjob_client)
 
     step_keys = {
         ray_job["metadata"]["labels"].get("dagster/step-key") for ray_job in ray_jobs_for_run(rayjob_client, run_id)

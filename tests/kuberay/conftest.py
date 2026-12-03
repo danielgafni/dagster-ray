@@ -121,6 +121,7 @@ def worker_group_specs(dagster_ray_image: str) -> list[dict[str, Any]]:
 
 
 PERSISTENT_RAY_CLUSTER_NAME = "persistent-ray-cluster"
+PERSISTENT_RAY_CLUSTER_HEAD_MEMORY = "4Gi"
 # generous: the Ray head starts slowly under its CPU limit on a busy CI node
 RAYJOB_TIMEOUT = 120
 
@@ -159,13 +160,21 @@ def k8s_with_raycluster(
 
     client = RayClusterClient(kube_config=str(k8s_with_kuberay.kubeconfig), kube_context=KUBERNETES_CONTEXT)
 
+    # Every executor and run launcher test runs its run worker or steps on this head, for the whole session, next
+    # to the detached RayIOManager actor and the object store (shared memory counts towards the limit). At 2Gi
+    # Ray's memory monitor killed their workers in CI.
+    persistent_head_group_spec = copy.deepcopy(head_group_spec)
+    persistent_head_group_spec["template"]["spec"]["containers"][0]["resources"]["limits"]["memory"] = (
+        PERSISTENT_RAY_CLUSTER_HEAD_MEMORY
+    )
+
     client.create(
         body={
             "kind": "RayCluster",
             "apiVersion": "ray.io/v1",
             "metadata": {"name": PERSISTENT_RAY_CLUSTER_NAME},
             "spec": {
-                "headGroupSpec": head_group_spec,
+                "headGroupSpec": persistent_head_group_spec,
                 "workerGroupSpecs": worker_group_specs,
             },
         },
