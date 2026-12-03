@@ -45,6 +45,8 @@ jobs:
     name: ${{ matrix.check }}
     needs: list
     runs-on: ubuntu-latest
+    # the slowest checks take about 25 minutes; a stuck one would otherwise hold the runner for 6 hours
+    timeout-minutes: 60
     permissions:
       contents: read
     strategy:
