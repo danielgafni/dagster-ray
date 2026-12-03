@@ -32,6 +32,14 @@ class BaseKubeRayResource(RayResource, ABC):
     def namespace(self) -> str:
         raise NotImplementedError
 
+    def get_ray_start_params_to_inject(self) -> dict[str, str]:
+        """`rayStartParams` added to every group of the `RayCluster`. Values set in the group spec take precedence."""
+        params: dict[str, str] = {}
+        if self.enable_legacy_debugger:
+            # the legacy debugger listens on localhost otherwise, so `ray debug` can't reach breakpoints on other pods
+            params["ray-debugger-external"] = "true"
+        return params
+
     def resolve_hostname(self, service_name: str, namespace: str) -> str:
         """Resolve the host address from a Kubernetes service name and namespace.
 

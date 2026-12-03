@@ -128,6 +128,7 @@ class KubeRayInteractiveJob(BaseKubeRayResource):
             image=(self.image or context.dagster_run.tags.get("dagster/image")),
             labels=normalize_k8s_label_values(self.get_dagster_tags(context)),
             env_vars=self.get_env_vars_to_inject(),
+            ray_start_params=self.get_ray_start_params_to_inject(),
         )
 
         k8s_manifest["metadata"]["name"] = self.name
