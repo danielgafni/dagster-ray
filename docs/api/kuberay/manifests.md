@@ -7,6 +7,32 @@ description: "API reference for the RayJob and RayCluster manifests that dagster
 
 The `RayJob` and `RayCluster` manifests that the resources, the run launcher, the executor and the Pipes client create.
 
+## Launch Configuration
+
+The configuration of [`KubeRayRunLauncher`][dagster_ray.kuberay.KubeRayRunLauncher] and [`kuberay_executor`][dagster_ray.kuberay.kuberay_executor] under the `kuberay` key: the `RayJob` they create for each run or step.
+
+::: dagster_ray.kuberay.configs.KubeRayLaunchConfig
+    options:
+      inherited_members: true
+      members:
+        - "ray_job"
+        - "image"
+        - "env_vars"
+        - "runtime_env"
+        - "num_cpus"
+        - "num_gpus"
+        - "resources"
+        - "kube_context"
+        - "kube_config"
+
+::: dagster_ray.kuberay.configs.RayJobLaunchConfig
+    options:
+      members:
+        - "with_tag_overrides"
+        - "build_ray_job"
+
+---
+
 ## RayJob
 
 ::: dagster_ray.kuberay.configs.RayJobConfig

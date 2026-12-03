@@ -15,9 +15,10 @@ nav:
     - Overview: api.md
     - Core: api/core.md
     - KubeRay:
-      - Overview: api/kuberay/index.md
+      - Overview: api/kuberay/overview.md
       - Resources: api/kuberay/resources.md
-      - Run Launcher and Executor: api/kuberay/run-launcher-executor.md
+      - Run Launcher: api/kuberay/run-launcher.md
+      - Executor: api/kuberay/executor.md
       - Pipes: api/kuberay/pipes.md
       - RayJob and RayCluster: api/kuberay/manifests.md
       - Kubernetes Clients: api/kuberay/clients.md
@@ -71,6 +72,49 @@ plugins:
   - search
   - section-index
   - autorefs
+  - redirects:
+      redirect_maps:
+        # The KubeRay API reference used to be one page, served at api/kuberay/. Links to its sections and
+        # documented objects go to their new pages; other anchors go to the overview.
+        api/kuberay.md: api/kuberay/overview.md
+        api/kuberay.md#client-mode-resources: api/kuberay/resources.md
+        api/kuberay.md#run-launcher: api/kuberay/run-launcher.md
+        api/kuberay.md#executor: api/kuberay/executor.md
+        api/kuberay.md#pipes: api/kuberay/pipes.md
+        api/kuberay.md#configuration-and-types: api/kuberay/manifests.md
+        api/kuberay.md#resources: api/kuberay/clients.md
+        api/kuberay.md#sensors: api/kuberay/resources.md#cleanup-sensor
+        api/kuberay.md#kubernetes-api-clients: api/kuberay/clients.md#clients
+        api/kuberay.md#dagster_ray.kuberay.KubeRayInteractiveJob: api/kuberay/resources.md#dagster_ray.kuberay.KubeRayInteractiveJob
+        api/kuberay.md#dagster_ray.kuberay.KubeRayCluster: api/kuberay/resources.md#dagster_ray.kuberay.KubeRayCluster
+        api/kuberay.md#dagster_ray.kuberay.KubeRayCluster.cluster_sharing: api/kuberay/resources.md#dagster_ray.kuberay.KubeRayCluster.cluster_sharing
+        api/kuberay.md#dagster_ray.kuberay.KubeRayRunLauncher: api/kuberay/run-launcher.md#dagster_ray.kuberay.KubeRayRunLauncher
+        api/kuberay.md#dagster_ray.kuberay.kuberay_executor: api/kuberay/executor.md#dagster_ray.kuberay.kuberay_executor
+        api/kuberay.md#dagster_ray.kuberay.PipesKubeRayJobClient: api/kuberay/pipes.md#dagster_ray.kuberay.PipesKubeRayJobClient
+        api/kuberay.md#dagster_ray.kuberay.configs.RayJobConfig: api/kuberay/manifests.md#dagster_ray.kuberay.configs.RayJobConfig
+        api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig: api/kuberay/manifests.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig
+        api/kuberay.md#dagster_ray.kuberay.configs.RayJobLaunchConfig: api/kuberay/manifests.md#dagster_ray.kuberay.configs.RayJobLaunchConfig
+        api/kuberay.md#dagster_ray.kuberay.configs.RayJobSpec: api/kuberay/manifests.md#dagster_ray.kuberay.configs.RayJobSpec
+        api/kuberay.md#dagster_ray.kuberay.resources.rayjob.InteractiveRayJobConfig: api/kuberay/resources.md#dagster_ray.kuberay.resources.rayjob.InteractiveRayJobConfig
+        api/kuberay.md#dagster_ray.kuberay.resources.rayjob.InteractiveRayJobSpec: api/kuberay/resources.md#dagster_ray.kuberay.resources.rayjob.InteractiveRayJobSpec
+        api/kuberay.md#dagster_ray.kuberay.configs.RayClusterConfig: api/kuberay/manifests.md#dagster_ray.kuberay.configs.RayClusterConfig
+        api/kuberay.md#dagster_ray.kuberay.configs.RayClusterSpec: api/kuberay/manifests.md#dagster_ray.kuberay.configs.RayClusterSpec
+        api/kuberay.md#dagster_ray.kuberay.configs.AuthOptions: api/kuberay/manifests.md#dagster_ray.kuberay.configs.AuthOptions
+        api/kuberay.md#dagster_ray.kuberay.configs.RayClusterUpgradeStrategy: api/kuberay/manifests.md#dagster_ray.kuberay.configs.RayClusterUpgradeStrategy
+        api/kuberay.md#dagster_ray.kuberay.configs.TLSOptions: api/kuberay/manifests.md#dagster_ray.kuberay.configs.TLSOptions
+        api/kuberay.md#dagster_ray.kuberay.configs.NetworkPolicyConfig: api/kuberay/manifests.md#dagster_ray.kuberay.configs.NetworkPolicyConfig
+        api/kuberay.md#dagster_ray.kuberay.configs.HistoryServerOptions: api/kuberay/manifests.md#dagster_ray.kuberay.configs.HistoryServerOptions
+        api/kuberay.md#dagster_ray.kuberay.configs.CollectorOptions: api/kuberay/manifests.md#dagster_ray.kuberay.configs.CollectorOptions
+        api/kuberay.md#dagster_ray.kuberay.configs.IdleTerminationOptions: api/kuberay/manifests.md#dagster_ray.kuberay.configs.IdleTerminationOptions
+        api/kuberay.md#dagster_ray.kuberay.configs.MatchDagsterLabels: api/kuberay/resources.md#dagster_ray.kuberay.configs.MatchDagsterLabels
+        api/kuberay.md#dagster_ray.kuberay.configs.ClusterSharing: api/kuberay/resources.md#dagster_ray.kuberay.configs.ClusterSharing
+        api/kuberay.md#dagster_ray.kuberay.configs.ClusterSharingHeartbeat: api/kuberay/resources.md#dagster_ray.kuberay.configs.ClusterSharingHeartbeat
+        api/kuberay.md#dagster_ray.kuberay.resources.base.BaseKubeRayResource: api/kuberay/resources.md#dagster_ray.kuberay.resources.base.BaseKubeRayResource
+        api/kuberay.md#dagster_ray.kuberay.KubeRayJobClientResource: api/kuberay/clients.md#dagster_ray.kuberay.KubeRayJobClientResource
+        api/kuberay.md#dagster_ray.kuberay.KubeRayClusterClientResource: api/kuberay/clients.md#dagster_ray.kuberay.KubeRayClusterClientResource
+        api/kuberay.md#dagster_ray.kuberay.sensors.cleanup_expired_kuberay_clusters: api/kuberay/resources.md#dagster_ray.kuberay.sensors.cleanup_expired_kuberay_clusters
+        api/kuberay.md#dagster_ray.kuberay.client.RayClusterClient: api/kuberay/clients.md#dagster_ray.kuberay.client.RayClusterClient
+        api/kuberay.md#dagster_ray.kuberay.client.RayJobClient: api/kuberay/clients.md#dagster_ray.kuberay.client.RayJobClient
   # - awesome-nav
   - mkdocstrings:
       enable_inventory: true
