@@ -72,6 +72,7 @@ def _ray_job_from_submit_params(
     ray_job_config = RayJobConfig(
         metadata={"namespace": namespace},
         spec=RayJobSpec(
+            entrypoint=submit_job_params["entrypoint"],
             runtime_env_yaml=runtime_env_yaml,
             entrypoint_num_cpus=submit_job_params.get("entrypoint_num_cpus"),
             entrypoint_num_gpus=submit_job_params.get("entrypoint_num_gpus"),
@@ -86,7 +87,6 @@ def _ray_job_from_submit_params(
     image = context.run.tags.get("dagster/image")
     ray_job = ray_job_config.to_k8s(image=image)
     ray_job["metadata"]["namespace"] = namespace
-    ray_job["spec"]["entrypoint"] = submit_job_params["entrypoint"]
 
     return ray_job
 

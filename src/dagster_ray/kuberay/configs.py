@@ -541,6 +541,10 @@ class RayJobSpec(dg.PermissiveConfig):
     Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
     """
 
+    entrypoint: str | None = Field(
+        default=None,
+        description="Shell command to run as the Ray job. Leave unset for `InteractiveMode`. `kuberay_executor`, `KubeRayRunLauncher` and `PipesKubeRayJobClient` (with `submit_job_params`) set it themselves.",
+    )
     active_deadline_seconds: int = 60 * 60 * 24  # 24 hours
     pre_running_deadline_seconds: int | None = Field(
         default=None,
@@ -617,6 +621,7 @@ class RayJobSpec(dg.PermissiveConfig):
         return merge_extra_k8s_fields(
             remove_none_from_dict(
                 {
+                    "entrypoint": self.entrypoint,
                     "activeDeadlineSeconds": self.active_deadline_seconds,
                     "preRunningDeadlineSeconds": self.pre_running_deadline_seconds,
                     "backoffLimit": self.backoff_limit,

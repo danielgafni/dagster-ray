@@ -126,6 +126,7 @@ def test_declared_fields_all_reach_the_manifest() -> None:
     `remove_none_from_dict` and would look missing regardless.
     """
     sentinels: dict[str, Any] = {
+        "entrypoint": "sentinel-10",
         "active_deadline_seconds": 11,
         "pre_running_deadline_seconds": 27,
         "backoff_limit": 12,

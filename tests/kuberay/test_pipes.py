@@ -438,3 +438,23 @@ def test_entrypoint_memory_is_rejected() -> None:
 
     with pytest.raises(ValueError, match="entrypointMemory"):
         _merge_submit_params_into_ray_job(BASE_RAY_JOB, {"entrypoint": "python new.py", "entrypoint_memory": 1024})
+
+
+def test_ray_job_from_submit_params() -> None:
+    from dagster_ray.kuberay.pipes import _ray_job_from_submit_params
+
+    context = MagicMock()
+    context.run.tags = {"dagster/image": "my-image"}
+
+    ray_job = _ray_job_from_submit_params(
+        context,
+        {"entrypoint": "python script.py", "entrypoint_num_cpus": 2, "submission_id": "my-job"},
+        namespace="my-namespace",
+    )
+
+    assert ray_job["metadata"]["namespace"] == "my-namespace"
+    assert ray_job["spec"]["entrypoint"] == "python script.py"
+    assert ray_job["spec"]["entrypointNumCpus"] == 2
+    assert ray_job["spec"]["jobId"] == "my-job"
+    head_container = ray_job["spec"]["rayClusterSpec"]["headGroupSpec"]["template"]["spec"]["containers"][0]
+    assert head_container["image"] == "my-image"
