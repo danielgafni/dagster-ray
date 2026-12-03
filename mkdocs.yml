@@ -14,7 +14,13 @@ nav:
   - API Reference:
     - Overview: api.md
     - Core: api/core.md
-    - KubeRay: api/kuberay.md
+    - KubeRay:
+      - Overview: api/kuberay/index.md
+      - Resources: api/kuberay/resources.md
+      - Run Launcher and Executor: api/kuberay/run-launcher-executor.md
+      - Pipes: api/kuberay/pipes.md
+      - RayJob and RayCluster: api/kuberay/manifests.md
+      - Kubernetes Clients: api/kuberay/clients.md
     - Configs: api/configs.md
     - Types: api/types.md
   - Compatibility: compatibility-matrix.md

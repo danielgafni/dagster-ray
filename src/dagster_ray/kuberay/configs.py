@@ -98,7 +98,7 @@ MIN_RAY_VERSION_FOR_IDLE_TERMINATION = "2.60.0"
 class AuthOptions(dg.PermissiveConfig):
     """[AuthOptions](https://kuberay-project.github.io/kuberay/reference/api/#authoptions) for the Ray cluster.
 
-    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
+    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields][extra-spec-fields].
     """
 
     mode: Literal["token", "disabled"] = "token"
@@ -136,7 +136,7 @@ class AuthOptions(dg.PermissiveConfig):
 class RayClusterUpgradeStrategy(dg.PermissiveConfig):
     """[RayClusterUpgradeStrategy](https://kuberay-project.github.io/kuberay/reference/api/#rayclusterupgradestrategy) for the Ray cluster.
 
-    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
+    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields][extra-spec-fields].
     """
 
     type: Literal["Recreate", "None"] = Field(
@@ -155,7 +155,7 @@ class TLSOptions(dg.PermissiveConfig):
         Requires the operator's TLS feature gate, cert-manager, and Ray 2.55.1 or later.
         Older operators prune the field without an error.
 
-    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
+    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields][extra-spec-fields].
     """
 
     enabled: bool | None = Field(
@@ -175,7 +175,7 @@ class NetworkPolicyConfig(dg.PermissiveConfig):
         Requires the operator's network policy feature gate.
         Older operators prune the field without an error.
 
-    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
+    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields][extra-spec-fields].
     """
 
     mode: str | None = Field(
@@ -213,7 +213,7 @@ class NetworkPolicyConfig(dg.PermissiveConfig):
 class CollectorOptions(dg.PermissiveConfig):
     """[CollectorOptions](https://kuberay-project.github.io/kuberay/reference/api/#collectoroptions) for the history server collector sidecar.
 
-    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
+    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields][extra-spec-fields].
     """
 
     image: str | None = Field(
@@ -251,7 +251,7 @@ class HistoryServerOptions(dg.PermissiveConfig):
         Requires the operator's history server feature gate.
         Older operators prune the field without an error.
 
-    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
+    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields][extra-spec-fields].
     """
 
     collector_options: CollectorOptions | None = Field(
@@ -277,9 +277,9 @@ class IdleTerminationOptions(dg.PermissiveConfig):
     Once no Ray driver has been connected for `timeout_seconds`, the Ray Autoscaler suspends or deletes the `RayCluster`. A Dagster step connected to the cluster counts as a driver.
 
     !!! warning "Requires KubeRay 1.8.0"
-        Older operators prune the field without an error. KubeRay also requires `enable_in_tree_autoscaling=True`, autoscaler v2 (`autoscaler_options={"version": "v2", ...}`) and `ray_version` 2.60.0 or later; `RayClusterSpec` checks these at config time. KubeRay rejects the field for `RayJob` and `RayService`, so it cannot be used with [`KubeRayInteractiveJob`][dagster_ray.kuberay.KubeRayInteractiveJob]. See [Idle Termination](../tutorial/kuberay.md#idle-termination).
+        Older operators prune the field without an error. KubeRay also requires `enable_in_tree_autoscaling=True`, autoscaler v2 (`autoscaler_options={"version": "v2", ...}`) and `ray_version` 2.60.0 or later; `RayClusterSpec` checks these at config time. KubeRay rejects the field for `RayJob` and `RayService`, so it cannot be used with [`KubeRayInteractiveJob`][dagster_ray.kuberay.KubeRayInteractiveJob]. See [Idle Termination][idle-termination].
 
-    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
+    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields][extra-spec-fields].
     """
 
     timeout_seconds: int = Field(
@@ -308,7 +308,7 @@ def _head_container_env(head_group_spec: Mapping[str, Any], name: str) -> str | 
 class RayClusterSpec(dg.PermissiveConfig):
     """[RayCluster spec](https://kuberay-project.github.io/kuberay/reference/api/#rayclusterspec) configuration options. A few sensible defaults are provided for convenience.
 
-    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
+    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields][extra-spec-fields].
     """
 
     suspend: bool | None = None
@@ -538,7 +538,7 @@ class RayClusterConfig(dg.Config):
 class RayJobSpec(dg.PermissiveConfig):
     """[RayJob spec](https://kuberay-project.github.io/kuberay/reference/api/#rayjobspec) configuration options. A few sensible defaults are provided for convenience.
 
-    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields](../tutorial/kuberay.md#extra-spec-fields).
+    Every field the CRD supports is meant to be declared here. As an escape hatch for any that is missing, undeclared fields are passed through to the Kubernetes manifest, in either `snake_case` or `camelCase`. See [Extra Spec Fields][extra-spec-fields].
     """
 
     active_deadline_seconds: int = 60 * 60 * 24  # 24 hours
@@ -555,7 +555,7 @@ class RayJobSpec(dg.PermissiveConfig):
     managed_by: str | None = None
     deletion_strategy: dict[str, Any] | None = Field(
         default=None,
-        description="`RayJob` cleanup policy. Unset by default: cleanup is governed by `shutdown_after_job_finishes`, which deletes the `RayCluster` once the job succeeds or fails. Requires KubeRay 1.5.0 (the field was named `deletionPolicy` before that) **and** the `RayJobDeletionPolicy` feature gate — the KubeRay controller fails the `RayJob` with `ValidationFailed` if the gate is off. The gate is alpha in 1.5.x (off by default) and beta in 1.6.x (on by default). See [Deletion Strategy](../tutorial/kuberay.md#deletion-strategy).",
+        description="`RayJob` cleanup policy. Unset by default: cleanup is governed by `shutdown_after_job_finishes`, which deletes the `RayCluster` once the job succeeds or fails. Requires KubeRay 1.5.0 (the field was named `deletionPolicy` before that) **and** the `RayJobDeletionPolicy` feature gate — the KubeRay controller fails the `RayJob` with `ValidationFailed` if the gate is off. The gate is alpha in 1.5.x (off by default) and beta in 1.6.x (on by default). See [Deletion Strategy][deletion-strategy].",
     )
     runtime_env_yaml: str | None = None
     job_id: str | None = None

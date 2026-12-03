@@ -107,7 +107,7 @@ description: "dagster-ray connects Dagster to Ray: it can send work to a Ray clu
     )
     ```
 
-    [`KubeRayInteractiveJob`](api/kuberay.md#dagster_ray.kuberay.KubeRayInteractiveJob) will create a `RayJob`, connect to it, and optionally perform cleanup according to the configured policy.
+    [`KubeRayInteractiveJob`][dagster_ray.kuberay.KubeRayInteractiveJob] will create a `RayJob`, connect to it, and optionally perform cleanup according to the configured policy.
 
 Learn more by reading the [tutorials](tutorial/index.md).
 
@@ -153,11 +153,11 @@ Learn more by reading the [tutorials](tutorial/index.md).
 
     `dagster-ray` supports running Ray on Kubernetes with [KubeRay](https://docs.ray.io/en/latest/cluster/kubernetes/index.html).
 
-    - Use [`KubeRayInteractiveJob`](api/kuberay.md#dagster_ray.kuberay.KubeRayInteractiveJob) to create a `RayJob` and connect in client mode (recommended for production)
-    - Use [`KubeRayCluster`](api/kuberay.md#dagster_ray.kuberay.KubeRayCluster) with cluster sharing enabled to create a new `RayCluster` or immediately connect to an existing one (recommended for dev environments)
-    - Use [`PipesKubeRayJobClient`](api/kuberay.md#dagster_ray.kuberay.PipesKubeRayJobClient) to submit external scripts as `RayJob`
-    - Use [`KubeRayRunLauncher`](api/kuberay.md#dagster_ray.kuberay.KubeRayRunLauncher) to run each Dagster run in its own `RayJob`
-    - Use [`kuberay_executor`](api/kuberay.md#dagster_ray.kuberay.kuberay_executor) to run each Dagster step in its own `RayJob`
+    - Use [`KubeRayInteractiveJob`][dagster_ray.kuberay.KubeRayInteractiveJob] to create a `RayJob` and connect in client mode (recommended for production)
+    - Use [`KubeRayCluster`][dagster_ray.kuberay.KubeRayCluster] with cluster sharing enabled to create a new `RayCluster` or immediately connect to an existing one (recommended for dev environments)
+    - Use [`PipesKubeRayJobClient`][dagster_ray.kuberay.PipesKubeRayJobClient] to submit external scripts as `RayJob`
+    - Use [`KubeRayRunLauncher`][dagster_ray.kuberay.KubeRayRunLauncher] to run each Dagster run in its own `RayJob`
+    - Use [`kuberay_executor`][dagster_ray.kuberay.kuberay_executor] to run each Dagster step in its own `RayJob`
 
     !!! tip
         See [KubeRay tutorial](tutorial/kuberay.md)
