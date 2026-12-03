@@ -271,6 +271,48 @@ The lock is considered expired once `ttl_seconds` has passed since its last hear
 
 Configuration options for cluster sharing can be found [here](../api/kuberay.md#dagster_ray.kuberay.KubeRayCluster.cluster_sharing).
 
+A cluster suspended by [Idle Termination](#idle-termination) is resumed when a step selects it, though running clusters are preferred. A cluster suspended via `spec.suspend` is never reused, since `dagster-ray` doesn't override that setting.
+
+### Idle Termination
+
+!!! warning
+
+    Idle termination requires KubeRay 1.8.0 and Ray 2.60.0. Older operators drop the field without an error.
+
+[`idle_termination_options`][dagster_ray.kuberay.configs.RayClusterSpec.idle_termination_options] makes the Ray Autoscaler suspend or delete a `RayCluster` once no Ray driver has been connected for `timeout_seconds`. A Dagster step connected to the cluster counts as a driver, so this only fires between steps. It suits [Cluster Sharing](#cluster-sharing): shared clusters outlive the steps that use them.
+
+KubeRay requires in-tree autoscaling with autoscaler v2 and `ray_version` 2.60.0 or later. `RayClusterSpec` raises at config time if any is missing. KubeRay rejects the field for `RayJob`, so it does not work with `KubeRayInteractiveJob`.
+
+```python
+from dagster_ray.kuberay import KubeRayCluster
+from dagster_ray.kuberay.configs import (
+    DEFAULT_AUTOSCALER_OPTIONS,
+    ClusterSharing,
+    IdleTerminationOptions,
+    RayClusterConfig,
+    RayClusterSpec,
+)
+
+ray_cluster = KubeRayCluster(
+    cluster_sharing=ClusterSharing(enabled=True),
+    ray_cluster=RayClusterConfig(
+        spec=RayClusterSpec(
+            ray_version="2.60.1",
+            enable_in_tree_autoscaling=True,
+            autoscaler_options={**DEFAULT_AUTOSCALER_OPTIONS, "version": "v2"},
+            idle_termination_options=IdleTerminationOptions(timeout_seconds=600, policy="Delete"),
+        )
+    ),
+)
+```
+
+`policy` takes two values:
+
+- `Suspend` (KubeRay's default) deletes the Ray pods and keeps the `RayCluster`. With cluster sharing, the next matching step resumes the cluster. It places its sharing lock, sets `spec.idleSuspend` back to `false`, and waits for the Ray pods. A suspended cluster that nothing resumes is deleted by the [garbage collection sensor](#raycluster-garbage-collection) once its sharing locks expire.
+- `Delete` deletes the `RayCluster`. The next step creates a new one.
+
+`Suspend` keeps the cluster's name and configuration and frees its compute. Resuming still takes a full cluster startup.
+
 ### `RayCluster` Garbage Collection
 
 A `RayCluster` created by `dagster-ray` may become dangling for two reasons:
@@ -278,7 +320,7 @@ A `RayCluster` created by `dagster-ray` may become dangling for two reasons:
 - if [Cluster Sharing](#cluster-sharing) is used **and** the cluster did not expire at the time of the Dagster step completion
 
 
-Since `RayCluster` doesn't support native garbage collection yet (see [TTL](https://github.com/ray-project/kuberay/issues/4033) and [idle termination](https://github.com/ray-project/kuberay/issues/2998) feature requests), `dagster-ray` provides a custom garbage collection Dagster sensor.
+`RayCluster` has no TTL (see the [feature request](https://github.com/ray-project/kuberay/issues/4033)). KubeRay 1.8.0 added [Idle Termination](#idle-termination), which only applies to clusters that configure it. For the rest, `dagster-ray` provides a garbage collection Dagster sensor.
 
 ```py
 import dagster as dg

@@ -99,7 +99,7 @@ class DagsterRayDev:
     def image(
         self,
         python_version: str = "3.13",
-        ray_version: str = "2.59.0",
+        ray_version: str = "2.60.1",
         dagster_version: str = "1.13.15",
     ) -> Image:
         """dagster-ray for one Python, Ray and Dagster version."""
@@ -111,7 +111,7 @@ class DagsterRayDev:
         )
 
     @function
-    def kuberay(self, version: str = "1.7.0", kubernetes_version: str = "1.31.9") -> KuberayCluster:
+    def kuberay(self, version: str = "1.8.0", kubernetes_version: str = "1.31.9") -> KuberayCluster:
         """A k3s cluster with the KubeRay operator."""
         return KuberayCluster(version=version, kubernetes_version=kubernetes_version)
 
@@ -119,9 +119,9 @@ class DagsterRayDev:
     def test_job(
         self,
         python_version: str = "3.13",
-        ray_version: str = "2.59.0",
+        ray_version: str = "2.60.1",
         dagster_version: str = "1.13.15",
-        kuberay_version: str = "1.7.0",
+        kuberay_version: str = "1.8.0",
         kubernetes_version: str = "1.31.9",
     ) -> TestJob:
         """The test suite for one Python, Ray and Dagster version against one KubeRay version."""
@@ -138,9 +138,9 @@ class DagsterRayDev:
     async def test(
         self,
         python_version: str = "3.13",
-        ray_version: str = "2.59.0",
+        ray_version: str = "2.60.1",
         dagster_version: str = "1.13.15",
-        kuberay_version: str = "1.7.0",
+        kuberay_version: str = "1.8.0",
     ) -> None:
         """Run the tests for one version combination against KubeRay in k3s. See `test-job run`."""
         await self.test_job(python_version, ray_version, dagster_version, kuberay_version).run()

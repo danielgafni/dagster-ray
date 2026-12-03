@@ -169,6 +169,11 @@ These resources initialize Ray client connection with a remote cluster.
       inherited_members: true
       members: null
 
+::: dagster_ray.kuberay.configs.IdleTerminationOptions
+    options:
+      inherited_members: true
+      members: null
+
 ::: dagster_ray.kuberay.configs.MatchDagsterLabels
     options:
       inherited_members: true

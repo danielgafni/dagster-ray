@@ -15,9 +15,12 @@ from dagster_ray.kuberay.client.rayjob.client import (
     format_job_deployment_failure,
 )
 from dagster_ray.kuberay.configs import (
+    DEFAULT_AUTOSCALER_OPTIONS,
+    DEFAULT_HEAD_GROUP_SPEC,
     AuthOptions,
     CollectorOptions,
     HistoryServerOptions,
+    IdleTerminationOptions,
     NetworkPolicyConfig,
     RayClusterSpec,
     RayClusterUpgradeStrategy,
@@ -29,6 +32,8 @@ from dagster_ray.kuberay.configs import (
 IMAGE = "test-image"
 RAY_VERSION_WITH_AUTH = "2.54.0"
 RAY_VERSION_WITH_K8S_AUTH = "2.55.0"
+RAY_VERSION_WITH_IDLE_TERMINATION = "2.60.0"
+AUTOSCALER_V2_OPTIONS = {**DEFAULT_AUTOSCALER_OPTIONS, "version": "v2"}
 
 
 def to_k8s(spec: RayJobSpec | RayClusterSpec) -> dict[str, Any]:
@@ -502,16 +507,18 @@ def test_raycluster_declared_fields_all_reach_the_manifest() -> None:
     sentinels: dict[str, Any] = {
         "suspend": True,
         "managed_by": "sentinel-managed-by",
-        "autoscaler_options": {"sentinel": 1},
+        "autoscaler_options": {"sentinel": 1, "version": "v2"},
         "head_service_annotations": {"sentinel": "2"},
         "enable_in_tree_autoscaling": True,
         "gcs_fault_tolerance_options": {"sentinel": 3},
-        "ray_version": "sentinel-ray-version",
+        # idle_termination_options needs a real Ray version and autoscaler v2 to validate
+        "ray_version": "2.60.4",
         "auth_options": AuthOptions(mode="disabled"),
         "upgrade_strategy": RayClusterUpgradeStrategy(type="Recreate"),
         "tls_options": TLSOptions(enabled=True),
         "network_policy": NetworkPolicyConfig(mode="DenyAll"),
         "history_server_options": HistoryServerOptions(collector_options=CollectorOptions(image="collector:latest")),
+        "idle_termination_options": IdleTerminationOptions(timeout_seconds=42),
     }
     # head_group_spec/worker_group_specs are covered by the env-var and image injection tests
     assert set(sentinels) | {"head_group_spec", "worker_group_specs"} == set(RayClusterSpec.model_fields)
@@ -525,11 +532,164 @@ def test_raycluster_declared_fields_all_reach_the_manifest() -> None:
             value.to_k8s()
             if isinstance(
                 value,
-                AuthOptions | RayClusterUpgradeStrategy | TLSOptions | NetworkPolicyConfig | HistoryServerOptions,
+                AuthOptions
+                | RayClusterUpgradeStrategy
+                | TLSOptions
+                | NetworkPolicyConfig
+                | HistoryServerOptions
+                | IdleTerminationOptions,
             )
             else value
         )
         assert expected in emitted, f"{name!r} (={expected!r}) is missing from the RayCluster manifest"
+
+
+# KubeRay 1.8.0 fields. Like the 1.7.0 ones they must be omitted unless set, so the manifest stays
+# valid on the older operators in the test matrix.
+
+
+def test_collector_options_security_context_reaches_manifest() -> None:
+    security_context = {"runAsNonRoot": True, "allowPrivilegeEscalation": False}
+    spec = RayClusterSpec(
+        history_server_options=HistoryServerOptions(
+            collector_options=CollectorOptions(security_context=security_context)
+        )
+    )
+    # `image` is optional from 1.8.0: the operator supplies a default
+    assert to_k8s(spec)["historyServerOptions"] == {"collectorOptions": {"securityContext": security_context}}
+
+
+def test_collector_options_security_context_is_omitted_by_default() -> None:
+    assert "securityContext" not in CollectorOptions(image="c:1").to_k8s()
+
+
+def idle_termination_spec(**kwargs: Any) -> RayClusterSpec:
+    """A RayClusterSpec meeting KubeRay's idle termination requirements, with `kwargs` overriding them."""
+    return RayClusterSpec(
+        **{
+            "ray_version": RAY_VERSION_WITH_IDLE_TERMINATION,
+            "enable_in_tree_autoscaling": True,
+            "autoscaler_options": AUTOSCALER_V2_OPTIONS,
+            "idle_termination_options": IdleTerminationOptions(timeout_seconds=600),
+            **kwargs,
+        }
+    )
+
+
+def test_idle_termination_options_is_omitted_by_default() -> None:
+    assert "idleTerminationOptions" not in to_k8s(RayClusterSpec())
+
+
+@pytest.mark.parametrize("policy", ["Suspend", "Delete"])
+def test_idle_termination_options_reaches_manifest(policy) -> None:
+    spec = idle_termination_spec(idle_termination_options=IdleTerminationOptions(timeout_seconds=30, policy=policy))
+    assert to_k8s(spec)["idleTerminationOptions"] == {"timeoutSeconds": 30, "policy": policy}
+
+
+def test_idle_termination_policy_defaults_to_suspend() -> None:
+    """KubeRay's default, emitted explicitly so the manifest says what will happen."""
+    assert to_k8s(idle_termination_spec())["idleTerminationOptions"] == {"timeoutSeconds": 600, "policy": "Suspend"}
+
+
+def test_idle_termination_options_is_serializable() -> None:
+    """Same failure mode as auth_options: emitting the model object breaks the k8s client."""
+    from kubernetes.client import ApiClient
+
+    manifest = to_k8s(idle_termination_spec())
+    json.dumps(manifest)
+    ApiClient().sanitize_for_serialization(manifest)
+
+
+def test_idle_termination_options_passes_extras_through() -> None:
+    options = IdleTerminationOptions(timeout_seconds=1, some_future_crd_field=1)  # type: ignore[call-arg]
+    assert (
+        to_k8s(idle_termination_spec(idle_termination_options=options))["idleTerminationOptions"]["someFutureCrdField"]
+        == 1
+    )
+
+
+def test_idle_termination_timeout_is_required() -> None:
+    """`timeoutSeconds` has no `omitempty` in the KubeRay types: the CRD requires it."""
+    with pytest.raises(ValidationError):
+        IdleTerminationOptions()  # type: ignore[call-arg]
+
+
+def test_idle_termination_timeout_must_be_non_negative() -> None:
+    with pytest.raises(ValidationError):
+        IdleTerminationOptions(timeout_seconds=-1)
+
+
+# Same failure mode as auth_options: KubeRay validates `idleTerminationOptions` in the controller,
+# so an invalid spec is created and then never reconciled. These mirror `validateIdleTermination`.
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"enable_in_tree_autoscaling": False}, "requires enable_in_tree_autoscaling=True"),
+        ({"autoscaler_options": DEFAULT_AUTOSCALER_OPTIONS}, "requires autoscaler v2"),
+        ({"autoscaler_options": {**DEFAULT_AUTOSCALER_OPTIONS, "version": "v1"}}, "requires autoscaler v2"),
+        ({"ray_version": None}, "requires ray_version to be set"),
+        ({"ray_version": "2.59.0"}, "requires Ray 2.60.0 or later"),
+        ({"ray_version": "not-a-version"}, "not a valid version"),
+    ],
+)
+def test_idle_termination_rejects_what_kuberay_rejects(kwargs, match) -> None:
+    with pytest.raises(ValidationError, match=match):
+        idle_termination_spec(**kwargs)
+
+
+@pytest.mark.parametrize("value", ["1", "true"])
+def test_idle_termination_accepts_autoscaler_v2_from_head_env(value) -> None:
+    """KubeRay also enables autoscaler v2 via `RAY_ENABLE_AUTOSCALER_V2` on the Ray head container."""
+    head_group_spec = json.loads(json.dumps(DEFAULT_HEAD_GROUP_SPEC))
+    head_group_spec["template"]["spec"]["containers"][0]["env"] = [{"name": "RAY_ENABLE_AUTOSCALER_V2", "value": value}]
+
+    spec = idle_termination_spec(autoscaler_options=DEFAULT_AUTOSCALER_OPTIONS, head_group_spec=head_group_spec)
+    assert "idleTerminationOptions" in to_k8s(spec)
+
+
+def test_idle_termination_is_rejected_for_rayjob() -> None:
+    """KubeRay marks the RayJob spec invalid rather than ignoring the field."""
+    with pytest.raises(ValidationError, match="does not support idle_termination_options for RayJob"):
+        RayJobSpec(ray_cluster_spec=idle_termination_spec())
+
+
+def test_idle_termination_options_from_dagster_run_config() -> None:
+    """The `Literal` policy and the `ge=0` timeout must survive Dagster's config schema conversion."""
+    captured: dict[str, Any] = {}
+
+    class Res(dg.ConfigurableResource):
+        spec: RayClusterSpec = RayClusterSpec()
+
+    @dg.op
+    def probe_op(res: Res):
+        captured.update(res.spec.to_k8s(image=IMAGE))
+
+    @dg.job
+    def probe_job():
+        probe_op()
+
+    result = probe_job.execute_in_process(
+        resources={"res": Res.configure_at_launch()},
+        run_config={
+            "resources": {
+                "res": {
+                    "config": {
+                        "spec": {
+                            "ray_version": RAY_VERSION_WITH_IDLE_TERMINATION,
+                            "enable_in_tree_autoscaling": True,
+                            "autoscaler_options": AUTOSCALER_V2_OPTIONS,
+                            "idle_termination_options": {"timeout_seconds": 120, "policy": "Delete"},
+                        }
+                    }
+                }
+            }
+        },
+    )
+
+    assert result.success
+    assert captured["idleTerminationOptions"] == {"timeoutSeconds": 120, "policy": "Delete"}
 
 
 # KubeRay validates the RayCluster in its controller, not an admission webhook, so an invalid

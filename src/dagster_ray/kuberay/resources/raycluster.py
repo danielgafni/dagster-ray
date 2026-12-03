@@ -17,6 +17,11 @@ from dagster_ray.types import AnyDagsterContext
 from dagster_ray.utils import get_dagster_run
 
 
+def _is_idle_suspended(cluster: dict) -> bool:
+    """Whether the Ray Autoscaler suspended the cluster for idleness (KubeRay 1.8.0+)."""
+    return bool(cluster.get("spec", {}).get("idleSuspend"))
+
+
 class KubeRayClusterClientResource(dg.ConfigurableResource[RayClusterClient]):
     """This configurable resource provides a [dagster_ray.kuberay.client.RayClusterClient][]."""
 
@@ -107,17 +112,41 @@ class KubeRayCluster(BaseKubeRayResource):
         return self.image or context.dagster_run.tags.get("dagster/image")
 
     def _find_shared_cluster(self, label_selector: str) -> list[dict]:
-        """Find existing shared clusters matching the label selector."""
-        return self.client.list(
+        """Find existing shared clusters matching the label selector, running ones first.
+
+        Clusters suspended by the Ray Autoscaler under
+        [`idle_termination_options`][dagster_ray.kuberay.configs.IdleTerminationOptions] (`spec.idleSuspend`)
+        are included after the running ones: `_use_existing_cluster` resumes them. Clusters suspended via `spec.suspend` are skipped: whoever set it (a user, Kueue)
+        meant it, and nothing would resume them for the step.
+        """
+        clusters = self.client.list(
             label_selector=label_selector,
             namespace=self.namespace,
         ).get("items", [])
+        usable = [cluster for cluster in clusters if not cluster.get("spec", {}).get("suspend")]
+        return sorted(usable, key=_is_idle_suspended)
 
-    def _use_existing_cluster(self, context: AnyDagsterContext, cluster_name: str) -> None:
-        """Mark an existing cluster as being used by this step."""
-        self._name = cluster_name
+    def _use_existing_cluster(self, context: AnyDagsterContext, cluster: dict) -> None:
+        """Mark an existing cluster as being used by this step, resuming it if it was suspended for idleness."""
+        assert context.log is not None
+        self._name = cluster["metadata"]["name"]
         self._creation_verb = "Using"
+        # lock first, so the garbage collection sensor doesn't delete the cluster while it resumes
         self._place_sharing_lock(context)
+
+        if _is_idle_suspended(cluster):
+            context.log.info(f"RayCluster {self.namespace}/{self.name} was suspended for idleness. Resuming it.")
+            self._creation_verb = "Resuming"
+            # the suspension may still be in progress, with the old head still in the status
+            self.client.wait_until_suspended(
+                self.name, namespace=self.namespace, timeout=self.timeout, poll_interval=self.poll_interval
+            )
+            # KubeRay recreates the Ray pods once `idleSuspend` is false; `wait` waits for them
+            self.client.update_json_patch(
+                name=self.name,
+                namespace=self.namespace,
+                body=[{"op": "replace", "path": "/spec/idleSuspend", "value": False}],
+            )
 
     def _place_sharing_lock(self, context: AnyDagsterContext) -> None:
         """Stamp this step's sharing lock annotation on the cluster.
@@ -175,12 +204,12 @@ class KubeRayCluster(BaseKubeRayResource):
             # Check if a shared cluster already exists
             matching_clusters = self._find_shared_cluster(label_selector)
             if matching_clusters:
-                cluster_name = matching_clusters[0]["metadata"]["name"]
+                cluster = matching_clusters[0]
                 context.log.info(
                     f"Found {len(matching_clusters)} clusters matching the label selector. "
-                    f"Using the first one: {cluster_name}"
+                    f"Using the first one: {cluster['metadata']['name']}"
                 )
-                self._use_existing_cluster(context, cluster_name)
+                self._use_existing_cluster(context, cluster)
                 return
 
             # No cluster exists - use leader election to coordinate creation
@@ -209,9 +238,9 @@ class KubeRayCluster(BaseKubeRayResource):
                 # Another step created the cluster while we were waiting
                 matching_clusters = self._find_shared_cluster(label_selector)
                 if matching_clusters:
-                    cluster_name = matching_clusters[0]["metadata"]["name"]
-                    context.log.info(f"Using cluster created by leader: {cluster_name}")
-                    self._use_existing_cluster(context, cluster_name)
+                    cluster = matching_clusters[0]
+                    context.log.info(f"Using cluster created by leader: {cluster['metadata']['name']}")
+                    self._use_existing_cluster(context, cluster)
                     return
                 else:
                     # Edge case: leader created then deleted? Fall through to create
