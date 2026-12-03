@@ -1010,176 +1010,6 @@
 
                 
               
-                
-                  
-  
-  
-  
-  
-    
-    
-    
-    
-      
-      
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-          
-        
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_6" >
-        
-          
-          <label class="md-nav__link" for="__nav_3_6" id="__nav_3_6_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  YAML Configuration
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_6_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_3_6">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  YAML Configuration
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../api/config-ray-run-launcher/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  RayRunLauncher
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../api/config-ray-executor/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  ray_executor
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../api/config-kuberay-run-launcher/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  KubeRayRunLauncher
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../api/config-kuberay-executor/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  kuberay_executor
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-                
-              
             </ul>
           </nav>
         
@@ -1974,7 +1804,7 @@ The lock is considered expired once <code>ttl_seconds</code> has passed since it
 <li><img alt="💡" aria-hidden="true" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> The executor sets <code>DAGSTER_PG_PASSWORD</code> for the step through the <code>runtime_env</code> of the Ray job. A name without a value takes its value from the process that launches the step.</li>
 <li><img alt="💡" aria-hidden="true" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4a1.svg" title=":bulb:" /> The tag is deep-merged into the executor config for this step. Nested dictionaries are merged. Lists and other values are replaced.</li>
 </ol>
-<p>For all options, see <a href="../../api/kuberay/#dagster_ray.kuberay.configs.KubeRayLaunchConfig"><code>KubeRayLaunchConfig</code></a>, or every run config field in the <a href="../../api/config-kuberay-executor/"><code>kuberay_executor</code> configuration reference</a>. The executor rejects <code>memory</code>, because the <code>RayJob</code> CRD has no field to reserve entrypoint memory.</p>
+<p>For all options, see <a href="../../api/kuberay/#dagster_ray.kuberay.configs.KubeRayLaunchConfig"><code>KubeRayLaunchConfig</code></a>, or the configuration reference of <a class="autorefs autorefs-internal" title="&lt;span class=&quot;doc doc-object-name doc-attribute-name&quot;&gt;dagster_ray.kuberay.kuberay_executor&lt;/span&gt;" href="../../api/kuberay/#dagster_ray.kuberay.kuberay_executor"><code>kuberay_executor</code></a>. The executor rejects <code>memory</code>, because the <code>RayJob</code> CRD has no field to reserve entrypoint memory.</p>
 <p>KubeRay keeps a <code>RayJob</code> after it finishes. To delete finished <code>RayJob</code>s, configure a <a href="#deletion-strategy">deletion strategy</a>.</p>
 <h2 id="kuberayrunlauncher">KubeRayRunLauncher<a class="headerlink" href="#kuberayrunlauncher" title="Permanent link">&para;</a></h2>
 <p><a href="../../api/kuberay/#dagster_ray.kuberay.KubeRayRunLauncher"><code>KubeRayRunLauncher</code></a> runs each Dagster run in its own <code>RayJob</code>. The run worker is the entrypoint of the <code>RayJob</code>. The run launcher is the KubeRay version of <code>K8sRunLauncher</code> from <code>dagster-k8s</code>.</p>
@@ -2010,7 +1840,7 @@ The lock is considered expired once <code>ttl_seconds</code> has passed since it
 </span></code></pre></div>
 <p>The tag is deep-merged into the run launcher config, the same way as for <a href="#kuberay_executor"><code>kuberay_executor</code></a>.</p>
 <p>To also run each step in its own <code>RayJob</code>, use <code>kuberay_executor</code> in the job. The run worker then creates the <code>RayJob</code>s for the steps, so the service account of its pod needs permission to create, get, and delete <code>rayjobs.ray.io</code>. The run worker runs on the head node, so set the service account in <code>ray_job.spec.ray_cluster_spec.head_group_spec.template.spec.serviceAccountName</code>.</p>
-<p>For all options, see <a href="../../api/kuberay/#dagster_ray.kuberay.configs.KubeRayLaunchConfig"><code>KubeRayLaunchConfig</code></a>, or every <code>dagster.yaml</code> field in the <a href="../../api/config-kuberay-run-launcher/"><code>KubeRayRunLauncher</code> configuration reference</a>. The run launcher rejects <code>memory</code>, because the <code>RayJob</code> CRD has no field to reserve entrypoint memory.</p>
+<p>For all options, see <a href="../../api/kuberay/#dagster_ray.kuberay.configs.KubeRayLaunchConfig"><code>KubeRayLaunchConfig</code></a>, or the configuration reference of <a class="autorefs autorefs-internal" title="&lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;dagster_ray.kuberay.KubeRayRunLauncher&lt;/span&gt;" href="../../api/kuberay/#dagster_ray.kuberay.KubeRayRunLauncher"><code>KubeRayRunLauncher</code></a>. The run launcher rejects <code>memory</code>, because the <code>RayJob</code> CRD has no field to reserve entrypoint memory.</p>
 <p>KubeRay keeps a <code>RayJob</code> after it finishes. To delete finished <code>RayJob</code>s, configure a <a href="#deletion-strategy">deletion strategy</a>.</p>
 <h3 id="debugging-failed-run-workers">Debugging Failed Run Workers<a class="headerlink" href="#debugging-failed-run-workers" title="Permanent link">&para;</a></h3>
 <p>When run monitoring finds a failed run worker, Dagster shows the run launcher's debug information. Besides the <code>RayJob</code> status, it describes the pods behind the <code>RayJob</code>:</p>
