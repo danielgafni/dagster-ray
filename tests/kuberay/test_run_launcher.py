@@ -174,6 +174,13 @@ def run_failure_report(instance: dg.DagsterInstance, run: dg.DagsterRun, rayjob_
         name = ray_job["metadata"]["name"]
         step_key = ray_job["metadata"]["labels"].get("dagster/step-key", "(run worker)")
         lines.append(f"RayJob {name} {step_key}:\n{yaml.safe_dump(ray_job.get('status') or {})}")
+        # a restarted Ray container loses the cluster's jobs, see RAY_POD_RESOURCES
+        if cluster := (ray_job.get("status") or {}).get("rayClusterName"):
+            for pod in core_api.list_namespaced_pod(RAYJOB_NAMESPACE, label_selector=f"ray.io/cluster={cluster}").items:
+                for status in pod.status.container_statuses or []:
+                    terminated = status.last_state.terminated if status.last_state else None
+                    last = f" last terminated: {terminated.reason} at {terminated.finished_at}" if terminated else ""
+                    lines.append(f"Ray pod {pod.metadata.name}/{status.name}: restarts={status.restart_count}{last}")
         for pod in core_api.list_namespaced_pod(RAYJOB_NAMESPACE, label_selector=f"job-name={name}").items:
             restarts = [status.restart_count for status in pod.status.container_statuses or []]
             lines.append(f"Submitter pod {pod.metadata.name}: phase={pod.status.phase} restarts={restarts}")
