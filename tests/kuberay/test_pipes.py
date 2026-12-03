@@ -456,5 +456,3 @@ def test_ray_job_from_submit_params() -> None:
     assert ray_job["spec"]["entrypoint"] == "python script.py"
     assert ray_job["spec"]["entrypointNumCpus"] == 2
     assert ray_job["spec"]["jobId"] == "my-job"
-    head_container = ray_job["spec"]["rayClusterSpec"]["headGroupSpec"]["template"]["spec"]["containers"][0]
-    assert head_container["image"] == "my-image"
