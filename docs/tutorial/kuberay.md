@@ -479,7 +479,7 @@ defs = dg.Definitions(assets=[my_asset], executor=executor)
 1. :bulb: The executor sets `DAGSTER_PG_PASSWORD` for the step through the `runtime_env` of the Ray job. A name without a value takes its value from the process that launches the step.
 2. :bulb: The tag is deep-merged into the executor config for this step. Nested dictionaries are merged. Lists and other values are replaced.
 
-For all options, see [`KubeRayLaunchConfig`](../api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig). The executor rejects `memory`, because the `RayJob` CRD has no field to reserve entrypoint memory.
+For all options, see [`KubeRayLaunchConfig`](../api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig), or every run config field in the [`kuberay_executor` configuration reference](../api/config-kuberay-executor.md). The executor rejects `memory`, because the `RayJob` CRD has no field to reserve entrypoint memory.
 
 KubeRay keeps a `RayJob` after it finishes. To delete finished `RayJob`s, configure a [deletion strategy](#deletion-strategy).
 
@@ -528,7 +528,7 @@ The tag is deep-merged into the run launcher config, the same way as for [`kuber
 
 To also run each step in its own `RayJob`, use `kuberay_executor` in the job. The run worker then creates the `RayJob`s for the steps, so the service account of its pod needs permission to create, get, and delete `rayjobs.ray.io`. The run worker runs on the head node, so set the service account in `ray_job.spec.ray_cluster_spec.head_group_spec.template.spec.serviceAccountName`.
 
-For all options, see [`KubeRayLaunchConfig`](../api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig). The run launcher rejects `memory`, because the `RayJob` CRD has no field to reserve entrypoint memory.
+For all options, see [`KubeRayLaunchConfig`](../api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig), or every `dagster.yaml` field in the [`KubeRayRunLauncher` configuration reference](../api/config-kuberay-run-launcher.md). The run launcher rejects `memory`, because the `RayJob` CRD has no field to reserve entrypoint memory.
 
 KubeRay keeps a `RayJob` after it finishes. To delete finished `RayJob`s, configure a [deletion strategy](#deletion-strategy).
 

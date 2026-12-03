@@ -34,6 +34,8 @@ The `LocalRay` can be used to connect to a local Ray cluster.
       members:
         - "__init__"
 
+Every `dagster.yaml` field is listed in the [`RayRunLauncher` configuration reference](config-ray-run-launcher.md).
+
 ---
 
 ### Executor
@@ -41,6 +43,8 @@ The `LocalRay` can be used to connect to a local Ray cluster.
 ::: dagster_ray.core.executor.ray_executor
     options:
       members: null
+
+Every run config field is listed in the [`ray_executor` configuration reference](config-ray-executor.md).
 
 ---
 
