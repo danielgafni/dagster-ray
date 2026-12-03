@@ -11,7 +11,12 @@ from packaging.version import InvalidVersion, Version
 from pydantic import Field, model_validator
 from typing_extensions import Self
 
-from dagster_ray.configs import USER_DEFINED_RAY_KEY, RayExecutionConfig, parse_ray_config_tag
+from dagster_ray.configs import (
+    DAGSTER_RAY_DEFAULT_K8S_NAMESPACE,
+    USER_DEFINED_RAY_KEY,
+    RayExecutionConfig,
+    parse_ray_config_tag,
+)
 from dagster_ray.kuberay.utils import merge_extra_k8s_fields, normalize_k8s_label_values, remove_none_from_dict
 from dagster_ray.utils import resolve_env_vars_list
 
@@ -501,7 +506,7 @@ class RayClusterConfig(dg.Config):
 
     @property
     def namespace(self) -> str:
-        return self.metadata.get("namespace", "default")
+        return self.metadata.get("namespace", DAGSTER_RAY_DEFAULT_K8S_NAMESPACE)
 
     def to_k8s(
         self,
@@ -649,7 +654,7 @@ class RayJobConfig(dg.Config):
 
     @property
     def namespace(self) -> str:
-        return self.metadata.get("namespace", "default")
+        return self.metadata.get("namespace", DAGSTER_RAY_DEFAULT_K8S_NAMESPACE)
 
     def to_k8s(
         self,

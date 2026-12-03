@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Mapping
 from typing import Any, Literal
 
@@ -10,8 +11,11 @@ from pydantic import Field
 from typing_extensions import Self
 
 USER_DEFINED_RAY_KEY = "dagster-ray/config"
+DAGSTER_RAY_NAMESPACE_ENV_VAR = "DAGSTER_RAY_NAMESPACE"
+DAGSTER_RAY_DEFAULT_K8S_NAMESPACE = os.environ.get(DAGSTER_RAY_NAMESPACE_ENV_VAR, "ray")
+"""Kubernetes namespace for KubeRay resources that don't set one. Read from `DAGSTER_RAY_NAMESPACE`, defaults to `ray`."""
 DAGSTER_RAY_NAMESPACES_ENV_VAR = "DAGSTER_RAY_NAMESPACES"
-DAGSTER_RAY_NAMESPACES_DEFAULT_VALUE = "ray"
+DAGSTER_RAY_NAMESPACES_DEFAULT_VALUE = DAGSTER_RAY_DEFAULT_K8S_NAMESPACE
 DAGSTER_RAY_CLUSTER_EXPIRATION_SECONDS_ENV_VAR = "DAGSTER_RAY_CLUSTER_EXPIRATION_SECONDS"
 DAGSTER_RAY_CLUSTER_EXPIRATION_SECONDS_DEFAULT_VALUE = str(4 * 60 * 60)
 

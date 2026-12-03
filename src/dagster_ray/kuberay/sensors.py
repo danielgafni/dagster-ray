@@ -9,6 +9,7 @@ from dagster_ray._base.cluster_sharing_lock import ClusterSharingLock
 from dagster_ray.configs import (
     DAGSTER_RAY_CLUSTER_EXPIRATION_SECONDS_DEFAULT_VALUE,
     DAGSTER_RAY_CLUSTER_EXPIRATION_SECONDS_ENV_VAR,
+    DAGSTER_RAY_NAMESPACES_DEFAULT_VALUE,
     DAGSTER_RAY_NAMESPACES_ENV_VAR,
 )
 from dagster_ray.kuberay.client.raycluster.client import RayClusterClient
@@ -29,12 +30,12 @@ def cleanup_expired_kuberay_clusters(
     A sharing lock expires `ttl_seconds` after its last heartbeat, so clusters with actively heartbeating locks are never deleted.
     Set the `dagster/max_runtime` tag on runs to prevent hanging steps from renewing their lock forever.
 
-    By default it monitors the `ray` namespace. This can be configured by setting `DAGSTER_RAY_NAMESPACES` (accepts a comma-separated list of namespaces).
+    By default it monitors the [default namespace](../tutorial/kuberay.md#namespace) (`ray`, or `DAGSTER_RAY_NAMESPACE` if set). This can be configured by setting `DAGSTER_RAY_NAMESPACES` (accepts a comma-separated list of namespaces).
     """
     assert context.code_location_origin is not None
 
     found_any = False
-    namespaces = os.environ.get(DAGSTER_RAY_NAMESPACES_ENV_VAR, "ray").split(",")
+    namespaces = os.environ.get(DAGSTER_RAY_NAMESPACES_ENV_VAR, DAGSTER_RAY_NAMESPACES_DEFAULT_VALUE).split(",")
     expiration_seconds = int(
         os.environ.get(
             DAGSTER_RAY_CLUSTER_EXPIRATION_SECONDS_ENV_VAR, DAGSTER_RAY_CLUSTER_EXPIRATION_SECONDS_DEFAULT_VALUE

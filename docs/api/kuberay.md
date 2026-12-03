@@ -223,7 +223,7 @@ A Dagster sensor that monitors shared `RayCluster` resources created by the curr
 - use [Cluster Sharing](../tutorial/kuberay.md#cluster-sharing) (`dagster/cluster-sharing=true`) and have expired
 - are older than `DAGSTER_RAY_CLUSTER_EXPIRATION_SECONDS` (defaults to 4 hours)
 
-By default it monitors the `ray` namespace. This can be configured by setting `DAGSTER_RAY_NAMESPACES` (accepts a comma-separated list of namespaces).
+By default it monitors the [default namespace](../tutorial/kuberay.md#namespace) (`ray`, or `DAGSTER_RAY_NAMESPACE` if set). This can be configured by setting `DAGSTER_RAY_NAMESPACES` (accepts a comma-separated list of namespaces).
 
 ---
 
