@@ -101,7 +101,12 @@ class KubeRayRunLauncher(RunLauncher, ConfigurableClass):
 
     @classmethod
     def config_type(cls) -> UserConfigSchema:
-        return {"kuberay": KubeRayLaunchConfig.to_config_schema().as_field()}
+        return {
+            "kuberay": dg.Field(
+                KubeRayLaunchConfig.to_config_schema().as_field().config_type,
+                description="The `RayJob` of each run: its manifest, image, runtime environment and resources.",
+            )
+        }
 
     @classmethod
     def from_config_value(cls, inst_data: ConfigurableClassData, config_value: Mapping[str, Any]) -> KubeRayRunLauncher:

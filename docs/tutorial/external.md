@@ -107,7 +107,7 @@ run_launcher:
           - polars
 ```
 
-Every field is listed in the [`RayRunLauncher` configuration reference](../api/config-ray-run-launcher.md).
+Every field is listed in the configuration reference of [`RayRunLauncher`][dagster_ray.core.run_launcher.RayRunLauncher].
 
 With `RayRunLauncher` enabled, your regular Dagster assets will automatically run on Ray:
 
@@ -148,7 +148,7 @@ definitions = dg.Definitions(
 )
 ```
 
-Every field is listed in the [`ray_executor` configuration reference](../api/config-ray-executor.md).
+Every field is listed in the configuration reference of [`ray_executor`][dagster_ray.core.executor.ray_executor].
 
 It's possible to configure individual assets via the `dagster-ray/config` op tag:
 

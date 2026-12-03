@@ -84,7 +84,7 @@ class RayResource(dg.ConfigurableResource, ABC):
     )
     enable_tracing: bool = Field(
         default=False,
-        description="Enable tracing: inject `RAY_PROFILING=1` and `RAY_task_events_report_interval_ms=0` into the Ray cluster configuration. This allows using `ray.timeline()` to fetch recorded task events. Learn more: [KubeRay docs](https://docs.ray.io/en/latest/ray-core/api/doc/ray.timeline.html#ray-timeline)",
+        description="Enable tracing: inject `RAY_PROFILING=1` and `RAY_task_events_report_interval_ms=0` into the Ray cluster configuration. This allows using `ray.timeline()` to fetch recorded task events. Learn more: [Ray docs](https://docs.ray.io/en/latest/ray-core/api/doc/ray.timeline.html#ray.timeline)",
     )
     enable_actor_task_logging: bool = Field(
         default=False,

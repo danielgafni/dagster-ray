@@ -20,7 +20,14 @@ Complete API documentation for `dagster-ray` components, organized by functional
 
 ## [KubeRay](api/kuberay.md)
 - [KubeRayInteractiveJob](api/kuberay.md#dagster_ray.kuberay.KubeRayInteractiveJob)
+- [KubeRayCluster](api/kuberay.md#dagster_ray.kuberay.KubeRayCluster)
+- [KubeRayRunLauncher](api/kuberay.md#dagster_ray.kuberay.KubeRayRunLauncher)
+- [kuberay_executor](api/kuberay.md#dagster_ray.kuberay.kuberay_executor)
 - [PipesKubeRayJobClient](api/kuberay.md#dagster_ray.kuberay.PipesKubeRayJobClient)
+- [KubeRayLaunchConfig](api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig)
+- [KubeRayJobClientResource](api/kuberay.md#dagster_ray.kuberay.KubeRayJobClientResource)
+- [KubeRayClusterClientResource](api/kuberay.md#dagster_ray.kuberay.KubeRayClusterClientResource)
+- [cleanup_expired_kuberay_clusters](api/kuberay.md#dagster_ray.kuberay.sensors.cleanup_expired_kuberay_clusters)
 
 ## [Configs](api/configs.md)
 - [Lifecycle](api/configs.md#dagster_ray.configs.Lifecycle)

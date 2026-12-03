@@ -57,9 +57,10 @@ class RayRunLauncher(RunLauncher, ConfigurableClass):
           module: dagster_ray
           class: RayRunLauncher
           config:
-            address: "ray://head-node:10001"
-            num_cpus: 2
-            num_gpus: 0
+            ray:
+              address: "ray://head-node:10001"
+              num_cpus: 2
+              num_gpus: 0
         ```
 
     Example:
@@ -127,7 +128,12 @@ class RayRunLauncher(RunLauncher, ConfigurableClass):
 
     @classmethod
     def config_type(cls) -> UserConfigSchema:
-        return {"ray": RayLauncherConfig.to_config_schema().as_field()}
+        return {
+            "ray": dg.Field(
+                RayLauncherConfig.to_config_schema().as_field().config_type,
+                description="The Ray cluster to submit the runs to, and the runtime environment and resources of their Ray jobs.",
+            )
+        }
 
     @classmethod
     def from_config_value(cls, inst_data, config_value):
