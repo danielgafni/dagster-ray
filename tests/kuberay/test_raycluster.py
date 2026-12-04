@@ -1,3 +1,4 @@
+import copy
 import socket
 import threading
 import time
@@ -609,7 +610,8 @@ def test_cluster_sharing_cleanup_expired(
 
 
 MIN_KUBERAY_VERSION_FOR_IDLE_TERMINATION = "1.8.0"
-IDLE_TERMINATION_TIMEOUT_SECONDS = 10
+# how often the Ray Autoscaler checks for idleness, 5 seconds by default
+AUTOSCALER_UPDATE_INTERVAL_SECONDS = 1
 
 
 def _wait_for(predicate, timeout: float, message: str) -> None:
@@ -617,12 +619,20 @@ def _wait_for(predicate, timeout: float, message: str) -> None:
     while not predicate():
         if time.monotonic() > deadline:
             raise AssertionError(message)
-        time.sleep(2)
+        time.sleep(1)
 
 
-@pytest.mark.parametrize("policy", ["Delete", "Suspend"])
+@pytest.mark.parametrize(
+    ("policy", "idle_timeout_seconds"),
+    [
+        ("Delete", 1),
+        # the second step connects to the resumed cluster, which must not be suspended again before it does
+        ("Suspend", 10),
+    ],
+)
 def test_cluster_sharing_with_idle_termination(
     policy: str,
+    idle_timeout_seconds: int,
     kuberay_version: str,
     ray_version: str,
     dagster_ray_image: str,
@@ -642,22 +652,29 @@ def test_cluster_sharing_with_idle_termination(
     if Version(ray_version) < Version(MIN_RAY_VERSION_FOR_IDLE_TERMINATION):
         pytest.skip(f"Ray {MIN_RAY_VERSION_FOR_IDLE_TERMINATION}+ is required for idle termination")
 
-    def make_resource() -> KubeRayCluster:
+    # the pod spec is shared by the session, so it is copied before setting a short grace period: Ray exits on
+    # SIGTERM, and suspension waits for the pods to be gone
+    head = copy.deepcopy(head_group_spec)
+    head["template"]["spec"]["terminationGracePeriodSeconds"] = 5
+
+    def make_resource(lifecycle: Lifecycle) -> KubeRayCluster:
         return KubeRayCluster(
             image=dagster_ray_image,
-            # connected from the asset, through port-forwarding
-            lifecycle=Lifecycle(connect=False),
+            lifecycle=lifecycle,
             client=raycluster_client_resource,
             ray_cluster=RayClusterConfig(
                 metadata={"namespace": NAMESPACE, "labels": TESTING_LABELS},
                 spec=RayClusterSpec(
-                    head_group_spec=head_group_spec,
+                    head_group_spec=head,
                     worker_group_specs=[],
                     ray_version=ray_version,
                     enable_in_tree_autoscaling=True,
                     autoscaler_options={
                         **DEFAULT_AUTOSCALER_OPTIONS,
                         "version": "v2",
+                        "env": [
+                            {"name": "AUTOSCALER_UPDATE_INTERVAL_S", "value": str(AUTOSCALER_UPDATE_INTERVAL_SECONDS)}
+                        ],
                         # the defaults are too small for the v2 autoscaler process
                         "resources": {
                             "limits": {"cpu": "500m", "memory": "512Mi"},
@@ -665,7 +682,7 @@ def test_cluster_sharing_with_idle_termination(
                         },
                     },
                     idle_termination_options=IdleTerminationOptions(
-                        timeout_seconds=IDLE_TERMINATION_TIMEOUT_SECONDS,
+                        timeout_seconds=idle_timeout_seconds,
                         policy=policy,  # pyright: ignore[reportArgumentType]
                     ),
                 ),
@@ -680,18 +697,22 @@ def test_cluster_sharing_with_idle_termination(
         assert isinstance(ray_cluster, KubeRayCluster)
         ensure_kuberay_cluster_correctness(ray_cluster, k8s_with_kuberay, context, created_by_this_run=False)
 
-    res = dg.materialize([my_asset], resources={"ray_cluster": make_resource()})
+    @dg.asset
+    def create_cluster(ray_cluster: RayResource) -> None:
+        pass
+
+    # the first step only creates the shared cluster: with no driver to wait for, idle termination can't race it
+    res = dg.materialize(
+        [create_cluster], resources={"ray_cluster": make_resource(Lifecycle(wait=False, connect=False))}
+    )
     assert res.success
 
     # the sharing lock is alive, so dagster-ray left the cluster running
     (cluster,) = raycluster_client.list(namespace=NAMESPACE, label_selector=f"dagster/run-id={res.run_id}")["items"]
     name = cluster["metadata"]["name"]
-    assert cluster["spec"]["idleTerminationOptions"] == {
-        "timeoutSeconds": IDLE_TERMINATION_TIMEOUT_SECONDS,
-        "policy": policy,
-    }
+    assert cluster["spec"]["idleTerminationOptions"] == {"timeoutSeconds": idle_timeout_seconds, "policy": policy}
 
-    # the autoscaler checks for idleness periodically, on top of the timeout
+    # includes the cluster starting up, since the step didn't wait for it
     timeout = 180
     if policy == "Delete":
         _wait_for(
@@ -707,8 +728,9 @@ def test_cluster_sharing_with_idle_termination(
         f"RayCluster {name} was not suspended after being idle",
     )
 
-    # the next step resumes the suspended cluster and runs Ray tasks on it
-    res_2 = dg.materialize([my_asset], resources={"ray_cluster": make_resource()})
+    # the next step resumes the suspended cluster and runs Ray tasks on it; it connects from the asset, through
+    # port-forwarding
+    res_2 = dg.materialize([my_asset], resources={"ray_cluster": make_resource(Lifecycle(connect=False))})
     assert res_2.success
     assert not raycluster_client.list(namespace=NAMESPACE, label_selector=f"dagster/run-id={res_2.run_id}")["items"], (
         "a new cluster was created instead of resuming the suspended one"

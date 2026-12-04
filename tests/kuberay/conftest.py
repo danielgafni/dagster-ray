@@ -1,6 +1,11 @@
 import copy
 import logging
 import os
+import shlex
+import socket
+import subprocess
+import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -90,6 +95,50 @@ def k8s_with_kuberay(dagster_ray_image: str, kuberay_version: str) -> Iterator[A
             raise
 
     yield k8s
+
+
+def _names(k8s: AClusterManager, kinds: str, selector: str | None = None) -> set[str]:
+    """`kind.group/name` of each object, e.g. `rayjob.ray.io/my-job`."""
+    args = ["get", kinds, "--namespace", NAMESPACE, "--output", "name"]
+    # `kubectl` runs through a shell, with the arguments joined unquoted
+    output = k8s.kubectl([*args, "--selector", shlex.quote(selector)] if selector else args, as_dict=False)
+    return set(str(output).split())
+
+
+@pytest.fixture(autouse=True)
+def delete_ray_clusters_left_by_test(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Deletes the `RayJob`s and `RayCluster`s a test created, and waits for their pods to go.
+
+    The k3s cluster gets a few GiB of memory and every Ray head takes about 1 GiB, so clusters left running
+    (`shutdownAfterJobFinishes: False`, `cleanup="never"`, `ttlSecondsAfterFinished`) get the heads of later
+    tests OOM-killed. Session fixtures create their clusters before this fixture runs, so those stay.
+    """
+    if "k8s_with_kuberay" not in request.fixturenames:
+        yield
+        return
+
+    k8s: AClusterManager = request.getfixturevalue("k8s_with_kuberay")
+    before = _names(k8s, "rayjobs,rayclusters")
+
+    yield
+
+    leftovers = sorted(_names(k8s, "rayjobs,rayclusters") - before)
+    if not leftovers:
+        return
+    # Ray pods carry their RayCluster's name, submitter pods their RayJob's (a RayJob's RayCluster is a leftover too)
+    names = ",".join(leftover.split("/", 1)[1] for leftover in leftovers)
+    pods = _names(k8s, "pods", f"ray.io/cluster in ({names})") | _names(k8s, "pods", f"job-name in ({names})")
+    # don't wait: KubeRay's finalizers hold the RayJob until its pods are gone
+    k8s.kubectl(["delete", "--namespace", NAMESPACE, "--ignore-not-found", "--wait=false", *leftovers], as_dict=False)
+    if pods:
+        # this waits, so the memory is free when the next test starts. Without a short grace period, every Ray head
+        # would take 30 seconds to go
+        k8s.kubectl(
+            ["delete", "--namespace", NAMESPACE, "--ignore-not-found", "--grace-period=1", "--timeout=120s"]
+            + sorted(pods),
+            as_dict=False,
+            timeout=150,
+        )
 
 
 @pytest.fixture(scope="session")
@@ -328,7 +377,17 @@ def k8s_with_postgres(k8s_with_kuberay: AClusterManager) -> Iterator[int]:
                                         ],
                                         "ports": [{"containerPort": 5432}],
                                         "readinessProbe": {
-                                            "exec": {"command": ["pg_isready", "-U", POSTGRES_CREDENTIALS["username"]]},
+                                            # over TCP: while the image initializes the database, it runs a temporary
+                                            # server that only listens on the Unix socket, then restarts it
+                                            "exec": {
+                                                "command": [
+                                                    "pg_isready",
+                                                    "-h",
+                                                    "127.0.0.1",
+                                                    "-U",
+                                                    POSTGRES_CREDENTIALS["username"],
+                                                ]
+                                            },
                                             "periodSeconds": 1,
                                         },
                                         "resources": {"requests": {"cpu": "100m", "memory": "128Mi"}},
@@ -350,8 +409,58 @@ def k8s_with_postgres(k8s_with_kuberay: AClusterManager) -> Iterator[int]:
     k8s_with_kuberay.wait(f"deployment/{POSTGRES_NAME}", "condition=Available=True", timeout=300, namespace=NAMESPACE)
 
     local_port = get_random_free_port()
-    with k8s_with_kuberay.port_forwarding(f"svc/{POSTGRES_NAME}", local_port, 5432, namespace=NAMESPACE):
+    with supervised_port_forward(f"svc/{POSTGRES_NAME}", local_port, 5432):
         yield local_port
+
+
+@contextmanager
+def supervised_port_forward(target: str, local_port: int, remote_port: int, timeout: float = 60) -> Iterator[None]:
+    """`kubectl port-forward` from `local_port` to `target`, restarted whenever it exits, for the whole session.
+
+    `kubectl port-forward` exits on the first error forwarding a connection, such as one the pod refuses. A single
+    session-wide tunnel would then leave every later test without the service.
+    """
+    command = [
+        "kubectl",
+        *(["--kubeconfig", PYTEST_KUBECONFIG] if PYTEST_KUBECONFIG else []),
+        "--context",
+        KUBERNETES_CONTEXT,
+        "--namespace",
+        NAMESPACE,
+        "port-forward",
+        target,
+        f"{local_port}:{remote_port}",
+    ]
+    stop = threading.Event()
+    process: subprocess.Popen[bytes] | None = None
+
+    def supervise() -> None:
+        nonlocal process
+        while not stop.is_set():
+            process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            _, stderr = process.communicate()
+            if not stop.is_set():
+                logger.warning(f"Port-forwarding to {target} exited, restarting it: {stderr.decode().strip()}")
+                stop.wait(1)
+
+    supervisor = threading.Thread(target=supervise, daemon=True)
+    supervisor.start()
+    try:
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", local_port), timeout=2).close()
+                break
+            except OSError:
+                if time.monotonic() > deadline:
+                    raise TimeoutError(f"Port-forwarding to {target} did not start within {timeout}s") from None
+                time.sleep(0.5)
+        yield
+    finally:
+        stop.set()
+        if process is not None:
+            process.terminate()
+        supervisor.join(timeout=10)
 
 
 @pytest.fixture

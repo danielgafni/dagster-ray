@@ -8,7 +8,9 @@ name: Full test matrix
 
 on:
   pull_request:
-    types: [labeled, opened, synchronize, reopened]
+    # no `opened`: a pull request opened with the label also gets a `labeled` event, and the two runs would cancel
+    # each other
+    types: [labeled, synchronize, reopened]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
@@ -45,6 +47,8 @@ jobs:
     name: ${{ matrix.check }}
     needs: list
     runs-on: ubuntu-latest
+    # the slowest checks take about 25 minutes; a stuck one would otherwise hold the runner for 6 hours
+    timeout-minutes: 60
     permissions:
       contents: read
     strategy:
