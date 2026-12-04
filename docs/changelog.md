@@ -10,6 +10,27 @@ All notable user-facing changes to `dagster-ray` will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.4.10 (04-12-2026)
+
+This release adds support for KubeRay 1.8.0, and cluster sharing respects idle termination when joining suspended clusters.
+
+### :sparkles: Features
+
+- set `ray-debugger-external` when the legacy debugger is enabled ([#412](https://github.com/danielgafni/dagster-ray/pull/412) by [@danielgafni](https://github.com/danielgafni))
+- display more debugging information for failing pods ([#408](https://github.com/danielgafni/dagster-ray/pull/408) by [@danielgafni](https://github.com/danielgafni))
+- support KubeRay 1.8.0 ([#407](https://github.com/danielgafni/dagster-ray/pull/407) by [@danielgafni](https://github.com/danielgafni))
+
+### :book: Docs
+
+- split the KubeRay API reference into subpages ([#418](https://github.com/danielgafni/dagster-ray/pull/418) by [@danielgafni](https://github.com/danielgafni))
+- inject the configuration reference into the API entries of run launchers and executors ([#416](https://github.com/danielgafni/dagster-ray/pull/416) by [@danielgafni](https://github.com/danielgafni))
+- add configuration reference of the run launchers and executors ([#410](https://github.com/danielgafni/dagster-ray/pull/410) by [@danielgafni](https://github.com/danielgafni))
+
+### :hammer_and_wrench: Other Improvements
+
+- set the `RayJob` entrypoint in `RayJobSpec.to_k8s` ([#413](https://github.com/danielgafni/dagster-ray/pull/413) by [@danielgafni](https://github.com/danielgafni))
+- set `DataContext.use_polars_sort` instead of the deprecated `use_polars` ([#409](https://github.com/danielgafni/dagster-ray/pull/409) by [@danielgafni](https://github.com/danielgafni))
+
 ## v0.4.9 (02-12-2026)
 
 ### :sparkles: Features
