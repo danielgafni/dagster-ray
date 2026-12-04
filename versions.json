@@ -7,11 +7,16 @@
     ]
   },
   {
-    "version": "0.4.9",
-    "title": "0.4.9",
+    "version": "0.4.10",
+    "title": "0.4.10",
     "aliases": [
       "latest"
     ]
+  },
+  {
+    "version": "0.4.9",
+    "title": "0.4.9",
+    "aliases": []
   },
   {
     "version": "0.4.8",
