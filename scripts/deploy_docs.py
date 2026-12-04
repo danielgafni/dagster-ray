@@ -9,9 +9,12 @@ import argparse
 import os
 import subprocess
 
-from mike import commands, git_utils, mkdocs_utils
+from mike import commands, git_utils
 from mike.git_utils import GitEmptyCommit, GitError
 from mike.mkdocs_utils import docs_version_var
+
+# zensical is only in the docs group, as it needs Python 3.11+, newer than the type check's Python 3.10
+from zensical.config import parse_config  # pyright: ignore[reportMissingImports]
 
 # The main-branch and release workflows both push the docs branch, and can run at the same time.
 PUSH_ATTEMPTS = 5
@@ -44,16 +47,16 @@ def main():
     parser.add_argument("-p", "--push", action="store_true")
     parser.add_argument("-b", "--branch", default="gh-pages")
     parser.add_argument("-r", "--remote", default="origin")
-    parser.add_argument("-F", "--config-file", default=None)
+    parser.add_argument("-F", "--config-file", default="zensical.toml")
     args = parser.parse_args()
 
     # Build with zensical, setting the version env var that mike normally sets
     env = os.environ.copy()
     env[docs_version_var] = args.version
-    subprocess.run(["zensical", "build", "--clean"], check=True, env=env)
+    subprocess.run(["zensical", "build", "--clean", "--config-file", args.config_file], check=True, env=env)
 
-    # Load mkdocs config (mike needs this for site_dir, use_directory_urls, etc.)
-    cfg = mkdocs_utils.load_config(args.config_file)
+    # mike reads the built site from site_dir
+    cfg = parse_config(args.config_file)
 
     # Deploy using mike's git machinery — site_dir is already populated by zensical
     if not args.push:

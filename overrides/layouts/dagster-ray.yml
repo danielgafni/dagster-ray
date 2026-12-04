@@ -1,5 +1,5 @@
 # zensical's default social card layout (from Material for MkDocs), as bundled with
-# zensical 0.0.71, with a larger page description. Used by the `social` plugin in mkdocs.yml.
+# zensical 0.0.71, with a larger page description. Used by the `social` plugin in zensical.toml.
 # Copyright (c) 2016-2025 Martin Donath <martin.donath@squidfunk.com>
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to

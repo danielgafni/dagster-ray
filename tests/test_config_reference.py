@@ -125,7 +125,7 @@ def test_reference_structure(run_launcher_reference: str) -> None:
     ]
 
 
-# types link to Python's and Dagster's docs through the inventories in mkdocs.yml, and objects to their section
+# types link to Python's and Dagster's docs through the inventories in zensical.toml, and objects to their section
 NONE = "[`None`][None]"
 STRING_SOURCE = "[`StringSource`][dagster.StringSource]"
 
