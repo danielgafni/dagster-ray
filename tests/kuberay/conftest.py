@@ -20,7 +20,6 @@ from pytest_kubernetes.providers import AClusterManager
 
 from dagster_ray.kuberay.client import RayClusterClient, RayJobClient
 from dagster_ray.kuberay.configs import DEFAULT_HEAD_GROUP_SPEC, DEFAULT_WORKER_GROUP_SPECS, AuthOptions
-from tests.kuberay.memsampler import memory_sampler  # noqa: F401  # TEMPORARY
 from tests.kuberay.utils import (
     HEAD_READINESS_PROBE,
     NAMESPACE,
