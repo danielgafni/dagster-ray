@@ -18,8 +18,9 @@ ruff:
 changelog-preview:
     git cliff --unreleased --strip all
 
-# Create a release (version auto-detected from commits, or manually specified)
-release bump="" message="":
+# Create a release (version auto-detected from commits, or manually specified).
+# Edit the new docs/changelog.md entry afterwards, e.g. to add a summary.
+release bump="":
     #!/usr/bin/env bash
     set -euo pipefail
     if [ -n "{{bump}}" ]; then
@@ -29,8 +30,4 @@ release bump="" message="":
     fi
     version="v$(uv version --short)"
     echo "__version__ = \"$(uv version --short)\"" > src/dagster_ray/_version.py
-    if [ -n "{{message}}" ]; then
-        git cliff --tag "$version" --with-tag-message "{{message}}" --unreleased --prepend docs/changelog.md
-    else
-        git cliff --tag "$version" --unreleased --prepend docs/changelog.md
-    fi
+    git cliff --tag "$version" --unreleased --prepend docs/changelog.md

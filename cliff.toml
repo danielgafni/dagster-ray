@@ -59,10 +59,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 """
 body = """
 ## {{ version | default(value="Unreleased") }}{% if timestamp %} ({{ timestamp | date(format="%d-%m-%Y") }}){% endif %}
-{% if message %}
-{{ message }}
-
-{% endif %}\
 {% for group, commits in commits | group_by(attribute="group") %}
 {{ group | striptags | trim }}
 {% for commit in commits %}
