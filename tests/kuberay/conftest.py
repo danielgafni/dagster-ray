@@ -1,6 +1,7 @@
 import copy
 import logging
 import os
+import shlex
 import socket
 import subprocess
 import threading
@@ -95,6 +96,50 @@ def k8s_with_kuberay(dagster_ray_image: str, kuberay_version: str) -> Iterator[A
             raise
 
     yield k8s
+
+
+def _names(k8s: AClusterManager, kinds: str, selector: str | None = None) -> set[str]:
+    """`kind.group/name` of each object, e.g. `rayjob.ray.io/my-job`."""
+    args = ["get", kinds, "--namespace", NAMESPACE, "--output", "name"]
+    # `kubectl` runs through a shell, with the arguments joined unquoted
+    output = k8s.kubectl([*args, "--selector", shlex.quote(selector)] if selector else args, as_dict=False)
+    return set(str(output).split())
+
+
+@pytest.fixture(autouse=True)
+def delete_ray_clusters_left_by_test(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Deletes the `RayJob`s and `RayCluster`s a test created, and waits for their pods to go.
+
+    The k3s cluster gets a few GiB of memory and every Ray head takes about 1 GiB, so clusters left running
+    (`shutdownAfterJobFinishes: False`, `cleanup="never"`, `ttlSecondsAfterFinished`) get the heads of later
+    tests OOM-killed. Session fixtures create their clusters before this fixture runs, so those stay.
+    """
+    if "k8s_with_kuberay" not in request.fixturenames:
+        yield
+        return
+
+    k8s: AClusterManager = request.getfixturevalue("k8s_with_kuberay")
+    before = _names(k8s, "rayjobs,rayclusters")
+
+    yield
+
+    leftovers = sorted(_names(k8s, "rayjobs,rayclusters") - before)
+    if not leftovers:
+        return
+    # Ray pods carry their RayCluster's name, submitter pods their RayJob's (a RayJob's RayCluster is a leftover too)
+    names = ",".join(leftover.split("/", 1)[1] for leftover in leftovers)
+    pods = _names(k8s, "pods", f"ray.io/cluster in ({names})") | _names(k8s, "pods", f"job-name in ({names})")
+    # don't wait: KubeRay's finalizers hold the RayJob until its pods are gone
+    k8s.kubectl(["delete", "--namespace", NAMESPACE, "--ignore-not-found", "--wait=false", *leftovers], as_dict=False)
+    if pods:
+        # this waits, so the memory is free when the next test starts. Without a short grace period, every Ray head
+        # would take 30 seconds to go
+        k8s.kubectl(
+            ["delete", "--namespace", NAMESPACE, "--ignore-not-found", "--grace-period=1", "--timeout=120s"]
+            + sorted(pods),
+            as_dict=False,
+            timeout=150,
+        )
 
 
 @pytest.fixture(scope="session")
