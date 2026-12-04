@@ -1,6 +1,10 @@
 import copy
 import logging
 import os
+import socket
+import subprocess
+import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,6 +19,7 @@ from pytest_kubernetes.providers import AClusterManager
 
 from dagster_ray.kuberay.client import RayClusterClient, RayJobClient
 from dagster_ray.kuberay.configs import DEFAULT_HEAD_GROUP_SPEC, DEFAULT_WORKER_GROUP_SPECS, AuthOptions
+from tests.kuberay.memsampler import memory_sampler  # noqa: F401  # TEMPORARY
 from tests.kuberay.utils import (
     HEAD_READINESS_PROBE,
     NAMESPACE,
@@ -328,7 +333,17 @@ def k8s_with_postgres(k8s_with_kuberay: AClusterManager) -> Iterator[int]:
                                         ],
                                         "ports": [{"containerPort": 5432}],
                                         "readinessProbe": {
-                                            "exec": {"command": ["pg_isready", "-U", POSTGRES_CREDENTIALS["username"]]},
+                                            # over TCP: while the image initializes the database, it runs a temporary
+                                            # server that only listens on the Unix socket, then restarts it
+                                            "exec": {
+                                                "command": [
+                                                    "pg_isready",
+                                                    "-h",
+                                                    "127.0.0.1",
+                                                    "-U",
+                                                    POSTGRES_CREDENTIALS["username"],
+                                                ]
+                                            },
                                             "periodSeconds": 1,
                                         },
                                         "resources": {"requests": {"cpu": "100m", "memory": "128Mi"}},
@@ -350,8 +365,58 @@ def k8s_with_postgres(k8s_with_kuberay: AClusterManager) -> Iterator[int]:
     k8s_with_kuberay.wait(f"deployment/{POSTGRES_NAME}", "condition=Available=True", timeout=300, namespace=NAMESPACE)
 
     local_port = get_random_free_port()
-    with k8s_with_kuberay.port_forwarding(f"svc/{POSTGRES_NAME}", local_port, 5432, namespace=NAMESPACE):
+    with supervised_port_forward(f"svc/{POSTGRES_NAME}", local_port, 5432):
         yield local_port
+
+
+@contextmanager
+def supervised_port_forward(target: str, local_port: int, remote_port: int, timeout: float = 60) -> Iterator[None]:
+    """`kubectl port-forward` from `local_port` to `target`, restarted whenever it exits, for the whole session.
+
+    `kubectl port-forward` exits on the first error forwarding a connection, such as one the pod refuses. A single
+    session-wide tunnel would then leave every later test without the service.
+    """
+    command = [
+        "kubectl",
+        *(["--kubeconfig", PYTEST_KUBECONFIG] if PYTEST_KUBECONFIG else []),
+        "--context",
+        KUBERNETES_CONTEXT,
+        "--namespace",
+        NAMESPACE,
+        "port-forward",
+        target,
+        f"{local_port}:{remote_port}",
+    ]
+    stop = threading.Event()
+    process: subprocess.Popen[bytes] | None = None
+
+    def supervise() -> None:
+        nonlocal process
+        while not stop.is_set():
+            process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            _, stderr = process.communicate()
+            if not stop.is_set():
+                logger.warning(f"Port-forwarding to {target} exited, restarting it: {stderr.decode().strip()}")
+                stop.wait(1)
+
+    supervisor = threading.Thread(target=supervise, daemon=True)
+    supervisor.start()
+    try:
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", local_port), timeout=2).close()
+                break
+            except OSError:
+                if time.monotonic() > deadline:
+                    raise TimeoutError(f"Port-forwarding to {target} did not start within {timeout}s") from None
+                time.sleep(0.5)
+        yield
+    finally:
+        stop.set()
+        if process is not None:
+            process.terminate()
+        supervisor.join(timeout=10)
 
 
 @pytest.fixture
