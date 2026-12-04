@@ -13,7 +13,25 @@
         <loc>https://danielgafni.github.io/dagster-ray/main/api/core/</loc>
       </url>
       <url>
-        <loc>https://danielgafni.github.io/dagster-ray/main/api/kuberay/</loc>
+        <loc>https://danielgafni.github.io/dagster-ray/main/api/kuberay/clients/</loc>
+      </url>
+      <url>
+        <loc>https://danielgafni.github.io/dagster-ray/main/api/kuberay/executor/</loc>
+      </url>
+      <url>
+        <loc>https://danielgafni.github.io/dagster-ray/main/api/kuberay/manifests/</loc>
+      </url>
+      <url>
+        <loc>https://danielgafni.github.io/dagster-ray/main/api/kuberay/overview/</loc>
+      </url>
+      <url>
+        <loc>https://danielgafni.github.io/dagster-ray/main/api/kuberay/pipes/</loc>
+      </url>
+      <url>
+        <loc>https://danielgafni.github.io/dagster-ray/main/api/kuberay/resources/</loc>
+      </url>
+      <url>
+        <loc>https://danielgafni.github.io/dagster-ray/main/api/kuberay/run-launcher/</loc>
       </url>
       <url>
         <loc>https://danielgafni.github.io/dagster-ray/main/api/types/</loc>
