@@ -8,7 +8,7 @@ reference entry of the object, at docs build time:
   Its top-level config fields become its parameters, with their Python types.
 - A collapsible configuration reference lists every field, with a table per nested object.
 
-mkdocs.yml loads it with the other griffe extensions of mkdocstrings.
+zensical.toml loads it with the other griffe extensions of mkdocstrings.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ import yaml
 
 # defaults longer than this go into a collapsible block below their table
 MAX_INLINE_DEFAULT = 40
-# Types link to their docs with autorefs, through the Python and Dagster inventories in mkdocs.yml. An identifier
+# Types link to their docs with autorefs, through the Python and Dagster inventories in zensical.toml. An identifier
 # missing from them fails the strict docs build.
 # Dagster scalar types that also take `{env: VAR}`, by the key of their scalar type
 SOURCE_TYPES = {"String": "StringSource", "Int": "IntSource", "Bool": "BoolSource"}

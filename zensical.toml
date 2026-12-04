@@ -1,0 +1,253 @@
+[project]
+site_name = "dagster-ray"
+site_description = "Dagster integration library for Ray"
+site_url = "https://danielgafni.github.io/dagster-ray"
+repo_url = "https://github.com/danielgafni/dagster-ray"
+repo_name = "danielgafni/dagster-ray"
+extra_css = ["assets/stylesheets/extra.css"]
+watch = ["src"]
+
+nav = [
+  { "Home" = "index.md" },
+  { "Tutorial" = [
+    { "Overview" = "tutorial/index.md" },
+    { "External Ray Clusters" = "tutorial/external.md" },
+    { "KubeRay" = "tutorial/kuberay.md" },
+    { "Authentication" = "tutorial/auth.md" },
+  ] },
+  { "API Reference" = [
+    { "Overview" = "api.md" },
+    { "Core" = "api/core.md" },
+    { "KubeRay" = [
+      { "Overview" = "api/kuberay/overview.md" },
+      { "Resources" = "api/kuberay/resources.md" },
+      { "Run Launcher" = "api/kuberay/run-launcher.md" },
+      { "Executor" = "api/kuberay/executor.md" },
+      { "Pipes" = "api/kuberay/pipes.md" },
+      { "RayJob and RayCluster" = "api/kuberay/manifests.md" },
+      { "Kubernetes Clients" = "api/kuberay/clients.md" },
+    ] },
+    { "Configs" = "api/configs.md" },
+    { "Types" = "api/types.md" },
+  ] },
+  { "Compatibility" = "compatibility-matrix.md" },
+  { "Changelog" = "changelog.md" },
+]
+
+[project.theme]
+logo = "assets/logo.svg"
+favicon = "assets/logo.svg"
+features = [
+  "content.code.copy",
+  "content.code.select",
+  "content.tabs.link",
+  "navigation.tabs",
+  "navigation.tabs.sticky",
+  "navigation.sections",
+  "navigation.expand",
+  "navigation.path",
+  "navigation.top",
+  "search.highlight",
+  "search.share",
+  "search.suggest",
+  "content.code.annotate",
+  "content.tooltips",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle = { icon = "material/brightness-auto", name = "Auto Mode" }
+
+[[project.theme.palette]]
+scheme = "default"
+media = "(prefers-color-scheme: light)"
+primary = "custom"
+accent = "custom"
+toggle = { icon = "material/weather-night", name = "Dark Mode" }
+
+[[project.theme.palette]]
+scheme = "slate"
+media = "(prefers-color-scheme: dark)"
+primary = "custom"
+accent = "custom"
+toggle = { icon = "material/weather-sunny", name = "Light Mode" }
+
+[project.plugins.search]
+
+[project.plugins.autorefs]
+
+# The KubeRay API reference used to be one page, served at api/kuberay/. Links to its sections and
+# documented objects go to their new pages; other anchors go to the overview.
+[project.plugins.redirects.redirect_maps]
+"api/kuberay.md" = "api/kuberay/overview.md"
+"api/kuberay.md#client-mode-resources" = "api/kuberay/resources.md"
+"api/kuberay.md#run-launcher" = "api/kuberay/run-launcher.md"
+"api/kuberay.md#executor" = "api/kuberay/executor.md"
+"api/kuberay.md#pipes" = "api/kuberay/pipes.md"
+"api/kuberay.md#configuration-and-types" = "api/kuberay/manifests.md"
+"api/kuberay.md#resources" = "api/kuberay/clients.md"
+"api/kuberay.md#sensors" = "api/kuberay/resources.md#cleanup-sensor"
+"api/kuberay.md#kubernetes-api-clients" = "api/kuberay/clients.md#clients"
+"api/kuberay.md#dagster_ray.kuberay.KubeRayInteractiveJob" = "api/kuberay/resources.md#dagster_ray.kuberay.KubeRayInteractiveJob"
+"api/kuberay.md#dagster_ray.kuberay.KubeRayCluster" = "api/kuberay/resources.md#dagster_ray.kuberay.KubeRayCluster"
+"api/kuberay.md#dagster_ray.kuberay.KubeRayCluster.cluster_sharing" = "api/kuberay/resources.md#dagster_ray.kuberay.KubeRayCluster.cluster_sharing"
+"api/kuberay.md#dagster_ray.kuberay.KubeRayRunLauncher" = "api/kuberay/run-launcher.md#dagster_ray.kuberay.KubeRayRunLauncher"
+"api/kuberay.md#dagster_ray.kuberay.kuberay_executor" = "api/kuberay/executor.md#dagster_ray.kuberay.kuberay_executor"
+"api/kuberay.md#dagster_ray.kuberay.PipesKubeRayJobClient" = "api/kuberay/pipes.md#dagster_ray.kuberay.PipesKubeRayJobClient"
+"api/kuberay.md#dagster_ray.kuberay.configs.RayJobConfig" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.RayJobConfig"
+"api/kuberay.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.KubeRayLaunchConfig"
+"api/kuberay.md#dagster_ray.kuberay.configs.RayJobLaunchConfig" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.RayJobLaunchConfig"
+"api/kuberay.md#dagster_ray.kuberay.configs.RayJobSpec" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.RayJobSpec"
+"api/kuberay.md#dagster_ray.kuberay.resources.rayjob.InteractiveRayJobConfig" = "api/kuberay/resources.md#dagster_ray.kuberay.resources.rayjob.InteractiveRayJobConfig"
+"api/kuberay.md#dagster_ray.kuberay.resources.rayjob.InteractiveRayJobSpec" = "api/kuberay/resources.md#dagster_ray.kuberay.resources.rayjob.InteractiveRayJobSpec"
+"api/kuberay.md#dagster_ray.kuberay.configs.RayClusterConfig" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.RayClusterConfig"
+"api/kuberay.md#dagster_ray.kuberay.configs.RayClusterSpec" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.RayClusterSpec"
+"api/kuberay.md#dagster_ray.kuberay.configs.AuthOptions" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.AuthOptions"
+"api/kuberay.md#dagster_ray.kuberay.configs.RayClusterUpgradeStrategy" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.RayClusterUpgradeStrategy"
+"api/kuberay.md#dagster_ray.kuberay.configs.TLSOptions" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.TLSOptions"
+"api/kuberay.md#dagster_ray.kuberay.configs.NetworkPolicyConfig" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.NetworkPolicyConfig"
+"api/kuberay.md#dagster_ray.kuberay.configs.HistoryServerOptions" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.HistoryServerOptions"
+"api/kuberay.md#dagster_ray.kuberay.configs.CollectorOptions" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.CollectorOptions"
+"api/kuberay.md#dagster_ray.kuberay.configs.IdleTerminationOptions" = "api/kuberay/manifests.md#dagster_ray.kuberay.configs.IdleTerminationOptions"
+"api/kuberay.md#dagster_ray.kuberay.configs.MatchDagsterLabels" = "api/kuberay/resources.md#dagster_ray.kuberay.configs.MatchDagsterLabels"
+"api/kuberay.md#dagster_ray.kuberay.configs.ClusterSharing" = "api/kuberay/resources.md#dagster_ray.kuberay.configs.ClusterSharing"
+"api/kuberay.md#dagster_ray.kuberay.configs.ClusterSharingHeartbeat" = "api/kuberay/resources.md#dagster_ray.kuberay.configs.ClusterSharingHeartbeat"
+"api/kuberay.md#dagster_ray.kuberay.resources.base.BaseKubeRayResource" = "api/kuberay/resources.md#dagster_ray.kuberay.resources.base.BaseKubeRayResource"
+"api/kuberay.md#dagster_ray.kuberay.KubeRayJobClientResource" = "api/kuberay/clients.md#dagster_ray.kuberay.KubeRayJobClientResource"
+"api/kuberay.md#dagster_ray.kuberay.KubeRayClusterClientResource" = "api/kuberay/clients.md#dagster_ray.kuberay.KubeRayClusterClientResource"
+"api/kuberay.md#dagster_ray.kuberay.sensors.cleanup_expired_kuberay_clusters" = "api/kuberay/resources.md#dagster_ray.kuberay.sensors.cleanup_expired_kuberay_clusters"
+"api/kuberay.md#dagster_ray.kuberay.client.RayClusterClient" = "api/kuberay/clients.md#dagster_ray.kuberay.client.RayClusterClient"
+"api/kuberay.md#dagster_ray.kuberay.client.RayJobClient" = "api/kuberay/clients.md#dagster_ray.kuberay.client.RayJobClient"
+
+[project.plugins.mkdocstrings]
+enable_inventory = true
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+inventories = [
+  "https://docs.python.org/3/objects.inv",
+  "https://docs.dagster.io/objects.inv",
+  "https://docs.pydantic.dev/latest/objects.inv",
+  "https://docs.ray.io/en/latest/objects.inv",
+]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+filters = ["!^_[^_]"]
+heading_level = 3
+docstring_style = "google"
+docstring_options = { ignore_init_summary = true }
+show_source = true
+show_docstring_classes = true
+show_docstring_description = true
+show_docstring_parameters = true
+show_root_heading = true
+# dagster config fields declared as `x: T = Field(description=...)` without a trailing
+# docstring are undocumented to griffe; griffe_pydantic renders the described ones, and
+# this surfaces the rest (plain `x: T = None` fields) as clean signatures.
+show_if_no_docstring = true
+show_root_full_path = true
+show_root_members_full_path = false
+scoped_crossrefs = true
+show_category_heading = true
+show_signature_annotations = true
+separate_signature = true
+line_length = 120
+merge_init_into_class = true
+docstring_section_style = "list"
+members_order = "source"
+show_submodules = false
+members = false
+inherited_members = true
+show_bases = true
+show_signature = true
+signature_crossrefs = true
+annotations_path = "brief"
+unwrap_annotated = true
+show_symbol_type_toc = true
+extensions = [
+  "griffe_inherited_docstrings",
+  # the configuration reference of the run launchers and executors
+  "scripts/config_reference.py",
+  { griffe_pydantic = { schema = true, extra_bases = [
+    "Config",
+    "dg.Config",
+    "dagster.Config",
+    "PermissiveConfig",
+    "dg.PermissiveConfig",
+    "dagster.PermissiveConfig",
+    "dagster.ConfigurableResource",
+    "BaseKubeRayResource",
+  ] } },
+]
+
+[project.plugins.mkdocstrings.handlers.python.options.extra]
+enable_autorefs = true
+
+[project.plugins.gh-admonitions]
+
+[project.plugins.social]
+cards_layout_dir = "overrides/layouts"
+cards_layout = "dagster-ray"
+cards_layout_options = { background_color = "#1D1338", color = "#FFFFFF" }
+
+[project.markdown_extensions.abbr]
+[project.markdown_extensions.admonition]
+[project.markdown_extensions.attr_list]
+[project.markdown_extensions.def_list]
+[project.markdown_extensions.footnotes]
+[project.markdown_extensions.md_in_html]
+
+[project.markdown_extensions.toc]
+permalink = true
+
+[project.markdown_extensions."pymdownx.arithmatex"]
+generic = true
+
+[project.markdown_extensions."pymdownx.betterem"]
+smart_enable = "all"
+
+[project.markdown_extensions."pymdownx.caret"]
+[project.markdown_extensions."pymdownx.details"]
+
+[project.markdown_extensions."pymdownx.emoji"]
+emoji_generator = "zensical.extensions.emoji.to_svg"
+emoji_index = "zensical.extensions.emoji.twemoji"
+
+[project.markdown_extensions."pymdownx.highlight"]
+anchor_linenums = true
+line_spans = "__span"
+pygments_lang_class = true
+
+[project.markdown_extensions."pymdownx.inlinehilite"]
+[project.markdown_extensions."pymdownx.keys"]
+
+[project.markdown_extensions."pymdownx.magiclink"]
+normalize_issue_symbols = true
+repo_url_shorthand = true
+user = "danielgafni"
+repo = "dagster-ray"
+
+[project.markdown_extensions."pymdownx.mark"]
+[project.markdown_extensions."pymdownx.smartsymbols"]
+[project.markdown_extensions."pymdownx.snippets"]
+
+[project.markdown_extensions."pymdownx.superfences"]
+custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+
+[project.markdown_extensions."pymdownx.tabbed"]
+alternate_style = true
+combine_header_slug = true
+slugify = { object = "pymdownx.slugs.slugify", kwds = { case = "lower" } }
+
+[project.markdown_extensions."pymdownx.tasklist"]
+custom_checkbox = true
+
+[project.markdown_extensions."pymdownx.tilde"]
+
+[project.extra]
+social = [
+  { icon = "fontawesome/brands/github", link = "https://github.com/danielgafni/dagster-ray" },
+]
+version = { provider = "mike" }
