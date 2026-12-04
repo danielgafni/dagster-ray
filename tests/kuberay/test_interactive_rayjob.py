@@ -1,25 +1,33 @@
+import multiprocessing
 import socket
 import sys
 import time
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal, cast
+from unittest.mock import MagicMock, PropertyMock, patch
 
 import dagster as dg
 import pytest
 import ray  # noqa: TID253
 from packaging.version import Version
+from pydantic import ValidationError
 from pytest_kubernetes.providers import AClusterManager
 
 from dagster_ray import RayResource
+from dagster_ray._base.cluster_sharing_lock import ClusterSharingLock
 from dagster_ray._base.resources import Lifecycle
 from dagster_ray.kuberay import (
     KubeRayCluster,
     KubeRayInteractiveJob,
 )
 from dagster_ray.kuberay.client.rayjob.client import RayJobClient
-from dagster_ray.kuberay.configs import RayClusterSpec
+from dagster_ray.kuberay.configs import ClusterSharing, ClusterSharingHeartbeat, RayClusterSpec
 from dagster_ray.kuberay.resources.rayjob import InteractiveRayJobConfig, InteractiveRayJobSpec
-from tests.kuberay.conftest import KUBERNETES_CONTEXT, RAYJOB_TIMEOUT
+from tests.kuberay.conftest import KUBERNETES_CONTEXT, PYTEST_KUBECONFIG, RAYJOB_TIMEOUT, supervised_port_forward
+from tests.kuberay.test_configs import idle_termination_spec
 from tests.kuberay.utils import NAMESPACE, get_random_free_port, ray_client_server_logs
 
 MIN_KUBERAY_VERSION = "1.3.0"
@@ -387,3 +395,304 @@ def test_interactive_rayjob(
         [my_asset],
         resources={"interactive_rayjob": interactive_rayjob_resource},
     )
+
+
+def _sharing_job(**kwargs: Any) -> KubeRayInteractiveJob:
+    return KubeRayInteractiveJob(cluster_sharing=ClusterSharing(enabled=True), **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("make_resource", "match"),
+    [
+        # the RayCluster is part of the RayJob, and KubeRay rejects these in a RayJob
+        (
+            lambda: KubeRayInteractiveJob(
+                ray_job=InteractiveRayJobConfig(spec=InteractiveRayJobSpec(ray_cluster_spec=idle_termination_spec()))
+            ),
+            "does not support idle_termination_options for RayJob",
+        ),
+        (
+            lambda: _sharing_job(
+                ray_job=InteractiveRayJobConfig(spec=InteractiveRayJobSpec(cluster_selector={"ray.io/cluster": "x"}))
+            ),
+            "sets ray_job.spec.cluster_selector to the shared RayCluster",
+        ),
+        (
+            lambda: _sharing_job(ray_job=InteractiveRayJobConfig(spec=InteractiveRayJobSpec(ray_cluster_spec=None))),
+            "creates the shared RayCluster from ray_job.spec.ray_cluster_spec",
+        ),
+        (
+            lambda: _sharing_job(ray_job=InteractiveRayJobConfig(spec=InteractiveRayJobSpec(suspend=True))),
+            "does not support suspending a RayJob that runs on an existing RayCluster",
+        ),
+    ],
+)
+def test_rejects_what_kuberay_rejects(make_resource, match: str) -> None:
+    with pytest.raises(ValidationError, match=match):
+        make_resource()
+
+
+def test_cluster_sharing_allows_raycluster_only_options() -> None:
+    """With cluster sharing, `ray_cluster_spec` becomes a standalone `RayCluster`, which supports idle termination."""
+    _sharing_job(ray_job=InteractiveRayJobConfig(spec=InteractiveRayJobSpec(ray_cluster_spec=idle_termination_spec())))
+
+
+@pytest.mark.parametrize(
+    ("cleanup", "failed", "locked", "deletes_job", "deletes_cluster"),
+    [
+        ("always", False, False, True, True),
+        ("always", False, True, True, False),
+        ("on_exception", False, False, False, False),
+        ("on_exception", True, False, True, True),
+        ("on_exception", True, True, True, False),
+        ("never", True, False, False, False),
+    ],
+)
+def test_cluster_sharing_cleanup(
+    cleanup: Literal["always", "on_exception", "never"],
+    failed: bool,
+    locked: bool,
+    deletes_job: bool,
+    deletes_cluster: bool,
+) -> None:
+    """The step's `RayJob` follows the cleanup policy, and so does the shared cluster, but only once it's unlocked."""
+    resource = _sharing_job(lifecycle=Lifecycle(cleanup=cleanup))
+    resource._name = "step-job"
+    resource._cluster_name = "shared"
+    ray_cluster_client = MagicMock()
+    alive_locks = [MagicMock(identifier="other-step")] if locked else []
+
+    with (
+        patch.object(KubeRayInteractiveJob, "ray_cluster_client", new_callable=PropertyMock) as ray_cluster_client_prop,
+        patch.object(KubeRayInteractiveJob, "delete") as delete_job,
+        patch.object(KubeRayInteractiveJob, "get_cluster_sharing_alive_locks", return_value=alive_locks),
+    ):
+        ray_cluster_client_prop.return_value = ray_cluster_client
+        resource.cleanup(MagicMock(), RuntimeError("step failed") if failed else None)
+
+    assert delete_job.called == deletes_job
+    if deletes_cluster:
+        ray_cluster_client.delete.assert_called_once_with("shared", namespace=resource.namespace)
+    else:
+        ray_cluster_client.delete.assert_not_called()
+
+
+# shared clusters are labeled with it, and matched on it, so only the steps of one test share a cluster
+SHARING_TEST_LABEL = "dagster-ray/test"
+
+# the steps connect through port-forwarding themselves. The resource's default cleanup policy keeps their RayJobs, so
+# the test can check them
+SHARED_STEP_LIFECYCLE = Lifecycle(connect=False, cleanup="on_exception")
+
+
+def _skip_without_cluster_sharing_support(kuberay_version: str) -> None:
+    if Version(kuberay_version) < Version(MIN_KUBERAY_VERSION):
+        pytest.skip(f"KubeRay {MIN_KUBERAY_VERSION} is required to use interactive mode with RayJob")
+
+
+def shared_interactive_job(
+    image: str, head_group_spec: dict[str, Any], sharing_id: str, **kwargs: Any
+) -> KubeRayInteractiveJob:
+    """A `KubeRayInteractiveJob` sharing its cluster with the other steps using the same `sharing_id`.
+
+    Its labels match the sharing label, so `kwargs` overriding `cluster_sharing` have to match it too.
+    """
+    return KubeRayInteractiveJob(
+        **{
+            "image": image,
+            "client": RayJobClient(kube_config=PYTEST_KUBECONFIG, kube_context=KUBERNETES_CONTEXT),
+            "ray_job": InteractiveRayJobConfig(
+                metadata={"namespace": NAMESPACE, "labels": {SHARING_TEST_LABEL: sharing_id}},
+                spec=InteractiveRayJobSpec(
+                    ray_cluster_spec=RayClusterSpec(head_group_spec=head_group_spec, worker_group_specs=[]),
+                    # KubeRay would delete a RayCluster of the RayJob's own right away, but a shared one must stay
+                    ttl_seconds_after_finished=0,
+                ),
+            ),
+            "cluster_sharing": ClusterSharing(enabled=True, match_labels={SHARING_TEST_LABEL: sharing_id}),
+            "redis_port": get_random_free_port(),
+            "timeout": RAYJOB_TIMEOUT,
+            **kwargs,
+        }
+    )
+
+
+@contextmanager
+def connected(rayjob: KubeRayInteractiveJob, context: dg.AssetExecutionContext) -> Iterator[None]:
+    """Connect the step to its cluster through port-forwarding, and wait for KubeRay to see its Ray job running."""
+    with supervised_port_forward(f"svc/{rayjob.cluster_name}-head-svc", cast(int, rayjob.redis_port), 10001):
+        # hack the _host attribute to point to the port-forwarded address
+        rayjob._host = "127.0.0.1"
+        rayjob.connect(context)  # normally this would happen automatically during resource setup
+        _wait_for_job_status(rayjob.client, rayjob.name, "RUNNING")
+        # the Ray tasks run in the shared cluster, not here
+        assert rayjob.cluster_name in ray.get(get_hostname.remote())
+        # the resource disconnects on cleanup, which ends the step's Ray job
+        yield
+
+
+def _wait_for_job_status(client: RayJobClient, name: str, job_status: str) -> None:
+    """KubeRay populates `jobStatus` from the Ray dashboard a few reconcile cycles after `jobId` is set."""
+    status: dict[str, Any] = {}
+    deadline = time.monotonic() + RAYJOB_TIMEOUT
+    while time.monotonic() < deadline:
+        status = cast(dict[str, Any], client.get_status(name, NAMESPACE))
+        if status.get("jobStatus") == job_status:
+            return
+        time.sleep(1)
+    raise AssertionError(f"RayJob {name} never reached jobStatus {job_status}: {status}")
+
+
+def _assert_runs_on_shared_cluster(rayjob_client: RayJobClient, name: str, cluster_name: str) -> None:
+    """The `RayJob` selects the shared cluster instead of creating one."""
+    spec = rayjob_client.get(name, namespace=NAMESPACE)["spec"]
+    assert spec["clusterSelector"] == {"ray.io/cluster": cluster_name}
+    assert "rayClusterSpec" not in spec
+    assert rayjob_client.get_status(name, NAMESPACE).get("rayClusterName") == cluster_name
+
+
+def _shared_cluster(rayjob_client: RayJobClient, sharing_id: str) -> dict[str, Any]:
+    (cluster,) = rayjob_client.ray_cluster_client.list(
+        namespace=NAMESPACE, label_selector=f"{SHARING_TEST_LABEL}={sharing_id}"
+    )["items"]
+    assert cluster["metadata"]["labels"]["dagster/cluster-sharing"] == "true"
+    return cluster
+
+
+def test_interactive_rayjob_cluster_sharing(
+    k8s_with_kuberay: AClusterManager,
+    kuberay_version: str,
+    rayjob_client: RayJobClient,
+    dagster_ray_image: str,
+    head_group_spec: dict[str, Any],
+):
+    """The second run's step uses the cluster the first one created, and each step gets its own `RayJob`.
+
+    Finishing a `RayJob` doesn't delete the shared cluster, even with `ttlSecondsAfterFinished: 0`.
+    """
+    _skip_without_cluster_sharing_support(kuberay_version)
+    sharing_id = uuid.uuid4().hex[:8]
+
+    @dg.asset
+    def my_asset(context: dg.AssetExecutionContext, interactive_rayjob: KubeRayInteractiveJob) -> tuple[str, str]:
+        assert rayjob_client.get_status(interactive_rayjob.name, NAMESPACE).get("jobDeploymentStatus") == "Waiting"
+        with connected(interactive_rayjob, context):
+            pass
+        return interactive_rayjob.name, interactive_rayjob.cluster_name
+
+    runs = []
+    for _ in range(2):
+        resource = shared_interactive_job(
+            dagster_ray_image, head_group_spec, sharing_id, lifecycle=SHARED_STEP_LIFECYCLE
+        )
+        result = dg.materialize([my_asset], resources={"interactive_rayjob": resource})
+        runs.append((result.run_id, *result.output_for_node("my_asset")))
+
+    (run_1, job_1, cluster_name), (run_2, job_2, cluster_name_2) = runs
+    assert cluster_name_2 == cluster_name, "the second run created a cluster instead of using the shared one"
+
+    cluster = _shared_cluster(rayjob_client, sharing_id)
+    assert cluster["metadata"]["name"] == cluster_name
+    assert cluster["metadata"]["labels"]["dagster/run-id"] == run_1
+    assert {lock.run_id for lock in ClusterSharingLock.parse_all_locks(cluster["metadata"]["annotations"])} == {
+        run_1,
+        run_2,
+    }
+
+    for job in (job_1, job_2):
+        _assert_runs_on_shared_cluster(rayjob_client, job, cluster_name)
+        # the step disconnected, so its Ray job ended
+        _wait_for_job_status(rayjob_client, job, "SUCCEEDED")
+
+    # KubeRay would have deleted the cluster by now if it were the RayJob's
+    time.sleep(5)
+    assert rayjob_client.ray_cluster_client.get(name=cluster_name, namespace=NAMESPACE)
+
+
+def _run_concurrent_step(
+    barrier: Any, image: str, head_group_spec: dict[str, Any], sharing_id: str
+) -> tuple[str, str, str]:
+    """Run one step in its own process: a process can only hold one Ray client connection."""
+
+    @dg.asset
+    def my_asset(context: dg.AssetExecutionContext, interactive_rayjob: KubeRayInteractiveJob) -> tuple[str, str]:
+        with connected(interactive_rayjob, context):
+            # both steps are connected, and their RayJobs running, at the same time
+            barrier.wait(timeout=RAYJOB_TIMEOUT)
+            assert interactive_rayjob.cluster_name in ray.get(get_hostname.remote())
+            # neither step disconnects before the other one ran its task
+            barrier.wait(timeout=RAYJOB_TIMEOUT)
+        return interactive_rayjob.name, interactive_rayjob.cluster_name
+
+    resource = shared_interactive_job(image, head_group_spec, sharing_id, lifecycle=SHARED_STEP_LIFECYCLE)
+    result = dg.materialize([my_asset], resources={"interactive_rayjob": resource})
+    return result.run_id, *result.output_for_node("my_asset")
+
+
+def test_interactive_rayjob_cluster_sharing_concurrent_steps(
+    k8s_with_kuberay: AClusterManager,
+    kuberay_version: str,
+    rayjob_client: RayJobClient,
+    dagster_ray_image: str,
+    head_group_spec: dict[str, Any],
+):
+    """Two steps starting at the same time create one cluster between them, and run on it at the same time."""
+    _skip_without_cluster_sharing_support(kuberay_version)
+    sharing_id = uuid.uuid4().hex[:8]
+
+    spawn = multiprocessing.get_context("spawn")
+    with spawn.Manager() as manager, spawn.Pool(2) as pool:
+        barrier = manager.Barrier(2)  # pyright: ignore[reportAttributeAccessIssue]
+        (run_1, job_1, cluster_name), (run_2, job_2, cluster_name_2) = pool.starmap(
+            _run_concurrent_step, [(barrier, dagster_ray_image, head_group_spec, sharing_id)] * 2
+        )
+
+    assert cluster_name_2 == cluster_name, "the steps ran on different clusters"
+    assert job_1 != job_2
+
+    # one of the steps created the cluster, and both locked it
+    cluster = _shared_cluster(rayjob_client, sharing_id)
+    assert cluster["metadata"]["name"] == cluster_name
+    assert cluster["metadata"]["labels"]["dagster/run-id"] in {run_1, run_2}
+    assert {lock.run_id for lock in ClusterSharingLock.parse_all_locks(cluster["metadata"]["annotations"])} == {
+        run_1,
+        run_2,
+    }
+
+    for job in (job_1, job_2):
+        _assert_runs_on_shared_cluster(rayjob_client, job, cluster_name)
+
+
+def test_interactive_rayjob_cluster_sharing_cleanup_expired(
+    k8s_with_kuberay: AClusterManager,
+    kuberay_version: str,
+    rayjob_client: RayJobClient,
+    dagster_ray_image: str,
+    head_group_spec: dict[str, Any],
+):
+    """Once no lock on the shared cluster is alive, the cleanup policy deletes it along with the step's `RayJob`."""
+    _skip_without_cluster_sharing_support(kuberay_version)
+    sharing_id = uuid.uuid4().hex[:8]
+    resource = shared_interactive_job(
+        dagster_ray_image,
+        head_group_spec,
+        sharing_id,
+        lifecycle=Lifecycle(wait=False, cleanup="always"),
+        # with a renewal, the lock could still be alive on cleanup
+        cluster_sharing=ClusterSharing(
+            enabled=True,
+            match_labels={SHARING_TEST_LABEL: sharing_id},
+            ttl_seconds=0.1,
+            heartbeat=ClusterSharingHeartbeat(enabled=False),
+        ),
+    )
+
+    @dg.asset
+    def my_asset(interactive_rayjob: KubeRayInteractiveJob) -> None:
+        time.sleep(0.1)
+
+    result = dg.materialize([my_asset], resources={"interactive_rayjob": resource})
+
+    label_selector = f"dagster/run-id={result.run_id}"
+    assert not rayjob_client.list(namespace=NAMESPACE, label_selector=label_selector)["items"]
+    assert not rayjob_client.ray_cluster_client.list(namespace=NAMESPACE, label_selector=label_selector)["items"]

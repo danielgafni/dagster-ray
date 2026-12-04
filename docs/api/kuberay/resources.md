@@ -13,6 +13,7 @@ These resources create a Ray cluster for a Dagster step and initialize a Ray cli
     options:
       members:
         - "__init__"
+        - "cluster_sharing"
         - "lifecycle"
         - "ray_job"
         - "client"
