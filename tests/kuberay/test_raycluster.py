@@ -831,7 +831,7 @@ def test_place_sharing_lock_patches_annotation_in_place():
     """Lock renewal re-stamps this step's own annotation via a JSON patch on the same key,
     so it overwrites the lock in place (fresh `created_at`) without touching other steps' locks."""
     resource = MagicMock()
-    resource.name = "dg-test-cluster"
+    resource.ray_cluster_name = "dg-test-cluster"
     resource.namespace = "ray"
     lock_key = "dagster/lock-run123-abcd1234"
     lock_value = '{"run_id": "run123"}'
@@ -839,7 +839,7 @@ def test_place_sharing_lock_patches_annotation_in_place():
 
     KubeRayCluster._place_sharing_lock(resource, MagicMock())
 
-    resource.client.update_json_patch.assert_called_once_with(
+    resource.ray_cluster_client.update_json_patch.assert_called_once_with(
         name="dg-test-cluster",
         namespace="ray",
         body=[
@@ -858,7 +858,7 @@ def test_find_shared_cluster_prefers_running_clusters():
     Clusters suspended via `spec.suspend` are skipped: dagster-ray must not override that."""
     resource = MagicMock()
     resource.namespace = "ray"
-    resource.client.list.return_value = {
+    resource.ray_cluster_client.list.return_value = {
         "items": [
             {"metadata": {"name": "suspended"}, "spec": {"suspend": True}},
             # set by the Ray Autoscaler under `idleTerminationOptions.policy: Suspend` (KubeRay 1.8.0)
@@ -871,7 +871,9 @@ def test_find_shared_cluster_prefers_running_clusters():
     found = KubeRayCluster._find_shared_cluster(resource, "dagster/cluster-sharing=true")
 
     assert [cluster["metadata"]["name"] for cluster in found] == ["resumed", "running", "idle-suspended"]
-    resource.client.list.assert_called_once_with(label_selector="dagster/cluster-sharing=true", namespace="ray")
+    resource.ray_cluster_client.list.assert_called_once_with(
+        label_selector="dagster/cluster-sharing=true", namespace="ray"
+    )
 
 
 def test_use_existing_cluster_resumes_an_idle_suspended_cluster():
@@ -879,7 +881,7 @@ def test_use_existing_cluster_resumes_an_idle_suspended_cluster():
     while it resumes. The resume waits for an in-progress suspension to finish: until then the
     status still shows the old head as ready, and `wait` would return on it."""
     resource = MagicMock()
-    resource.name = "shared"
+    resource.ray_cluster_name = "shared"
     resource.namespace = "ray"
     resource.timeout = 600.0
     resource.poll_interval = 1.0
@@ -889,13 +891,18 @@ def test_use_existing_cluster_resumes_an_idle_suspended_cluster():
         resource, context, {"metadata": {"name": "shared"}, "spec": {"idleSuspend": True}}
     )
 
-    assert resource._name == "shared"
-    # mock_calls records both in call order
-    relevant = ("_place_sharing_lock", "client.wait_until_suspended", "client.update_json_patch")
+    # mock_calls records them all in call order
+    relevant = (
+        "_set_ray_cluster_name",
+        "_place_sharing_lock",
+        "ray_cluster_client.wait_until_suspended",
+        "ray_cluster_client.update_json_patch",
+    )
     assert [c for c in resource.mock_calls if c[0] in relevant] == [
+        call._set_ray_cluster_name("shared"),
         call._place_sharing_lock(context),
-        call.client.wait_until_suspended("shared", namespace="ray", timeout=600.0, poll_interval=1.0),
-        call.client.update_json_patch(
+        call.ray_cluster_client.wait_until_suspended("shared", namespace="ray", timeout=600.0, poll_interval=1.0),
+        call.ray_cluster_client.update_json_patch(
             name="shared",
             namespace="ray",
             body=[{"op": "replace", "path": "/spec/idleSuspend", "value": False}],
@@ -909,8 +916,8 @@ def test_use_existing_cluster_leaves_a_running_cluster_alone():
     KubeRayCluster._use_existing_cluster(resource, MagicMock(), {"metadata": {"name": "shared"}, "spec": {}})
 
     resource._place_sharing_lock.assert_called_once()
-    resource.client.wait_until_suspended.assert_not_called()
-    resource.client.update_json_patch.assert_not_called()
+    resource.ray_cluster_client.wait_until_suspended.assert_not_called()
+    resource.ray_cluster_client.update_json_patch.assert_not_called()
 
 
 def test_wait_until_suspended_waits_for_the_pods_to_be_gone() -> None:

@@ -254,23 +254,22 @@ class RayResource(dg.ConfigurableResource, ABC):
         if deleted:
             context.log.info(f'Deleted {self.display_name} according to cleanup policy "{self.lifecycle.cleanup}"')
 
+    def _should_delete(self, exception: BaseException | None) -> bool:
+        """Whether the cleanup policy deletes what this resource created, given how the step ended."""
+        if not self.created:
+            return False
+        if self.lifecycle.cleanup == "always":
+            return True
+        if self.lifecycle.cleanup == "on_exception":
+            return exception is not None
+        return False
+
     def cleanup(self, context: AnyDagsterContext, exception: BaseException | None):  # noqa: UP007
         assert context.log is not None
 
-        if self.lifecycle.cleanup == "never":
-            to_delete = False
-        elif not self.created:
-            to_delete = False
-        elif self.lifecycle.cleanup == "always":
-            to_delete = True
-        elif self.lifecycle.cleanup == "on_exception":
-            to_delete = exception is not None
-        else:
-            to_delete = False
-
         deleted = False
         try:
-            if to_delete:
+            if self._should_delete(exception):
                 self.delete(context)
                 deleted = True
         except BaseException:

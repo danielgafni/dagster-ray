@@ -3,7 +3,7 @@ import json
 import os
 import warnings
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import dagster as dg
 import yaml
@@ -535,6 +535,26 @@ class RayClusterConfig(dg.Config):
         }
 
 
+def reject_raycluster_only_options(ray_cluster_spec: RayClusterSpec | None) -> None:
+    """Raise for the `RayCluster` options KubeRay rejects in a `RayJob`'s `rayClusterSpec`."""
+    if ray_cluster_spec is None:
+        return
+
+    auth_options = ray_cluster_spec.auth_options
+    if auth_options is not None and auth_options.enable_k8s_token_auth:
+        raise ValueError(
+            "KubeRay does not support auth_options.enable_k8s_token_auth for RayJob and marks the "
+            "spec invalid. Use KubeRayCluster, or KubeRayInteractiveJob with cluster sharing, for "
+            "Kubernetes-delegated token auth."
+        )
+
+    if ray_cluster_spec.idle_termination_options is not None:
+        raise ValueError(
+            "KubeRay does not support idle_termination_options for RayJob and marks the spec invalid. "
+            "Use KubeRayCluster, or KubeRayInteractiveJob with cluster sharing, to terminate idle clusters."
+        )
+
+
 class RayJobSpec(dg.PermissiveConfig):
     """[RayJob spec](https://kuberay-project.github.io/kuberay/reference/api/#rayjobspec) configuration options. A few sensible defaults are provided for convenience.
 
@@ -570,6 +590,9 @@ class RayJobSpec(dg.PermissiveConfig):
     shutdown_after_job_finishes: bool = True
     suspend: bool | None = None
 
+    # whether `ray_cluster_spec` always ends up in the `RayJob`, so the options KubeRay rejects there are invalid
+    _rejects_raycluster_only_options: ClassVar[bool] = True
+
     @model_validator(mode="after")
     def _reject_raycluster_only_options(self) -> Self:
         """KubeRay rejects `enableK8sTokenAuth` and `idleTerminationOptions` for `RayJob` outright rather than ignoring them.
@@ -577,22 +600,8 @@ class RayJobSpec(dg.PermissiveConfig):
         As with the `RayCluster` checks, the rejection happens in the controller, so without this the
         `RayJob` is created and then parked in `ValidationFailed`.
         """
-        if self.ray_cluster_spec is None:
-            return self
-
-        auth_options = self.ray_cluster_spec.auth_options
-        if auth_options is not None and auth_options.enable_k8s_token_auth:
-            raise ValueError(
-                "KubeRay does not support auth_options.enable_k8s_token_auth for RayJob and marks the "
-                "spec invalid. Use KubeRayCluster for Kubernetes-delegated token auth."
-            )
-
-        if self.ray_cluster_spec.idle_termination_options is not None:
-            raise ValueError(
-                "KubeRay does not support idle_termination_options for RayJob and marks the spec invalid. "
-                "Use KubeRayCluster to terminate idle clusters."
-            )
-
+        if self._rejects_raycluster_only_options:
+            reject_raycluster_only_options(self.ray_cluster_spec)
         return self
 
     @model_validator(mode="after")

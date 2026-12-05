@@ -1,21 +1,25 @@
-from typing import TYPE_CHECKING, Literal
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, ClassVar, Literal
 
 import dagster as dg
-from pydantic import Field, PrivateAttr
-from typing_extensions import override
+from pydantic import Field, PrivateAttr, model_validator
+from typing_extensions import Self, override
 
 from dagster_ray.configs import Lifecycle
-from dagster_ray.kuberay.client import RayJobClient
-from dagster_ray.kuberay.configs import RayJobConfig, RayJobSpec
-from dagster_ray.kuberay.resources.base import BaseKubeRayResource
-from dagster_ray.kuberay.utils import normalize_k8s_label_values
+from dagster_ray.kuberay.client import RayClusterClient, RayJobClient
+from dagster_ray.kuberay.configs import (
+    ClusterSharing,
+    RayClusterConfig,
+    RayJobConfig,
+    RayJobSpec,
+    reject_raycluster_only_options,
+)
+from dagster_ray.kuberay.resources.sharing import CLUSTER_SHARING_DESCRIPTION, ClusterSharingKubeRayResource
+from dagster_ray.kuberay.utils import RAY_CLUSTER_SELECTOR_KEY
 from dagster_ray.types import AnyDagsterContext
 
 if TYPE_CHECKING:
     from ray._private.worker import BaseContext as RayBaseContext  # noqa
-
-if TYPE_CHECKING:
-    pass
 
 
 class KubeRayJobClientResource(dg.ConfigurableResource[RayJobClient]):
@@ -37,6 +41,10 @@ class InteractiveRayJobSpec(RayJobSpec):
 
     submission_mode: Literal["InteractiveMode"] = "InteractiveMode"  # pyright: ignore[reportIncompatibleVariableOverride]
 
+    # with cluster sharing, `ray_cluster_spec` becomes a `RayCluster`, which supports these options, so
+    # `KubeRayInteractiveJob` validates them
+    _rejects_raycluster_only_options: ClassVar[bool] = False
+
 
 class InteractiveRayJobConfig(RayJobConfig):
     """Same as [`RayJobConfig`][dagster_ray.kuberay.configs.RayJobConfig], but `spec.submission_mode` mode has to be `InteractiveMode`"""
@@ -44,11 +52,15 @@ class InteractiveRayJobConfig(RayJobConfig):
     spec: InteractiveRayJobSpec = Field(default_factory=InteractiveRayJobSpec)  # pyright: ignore[reportIncompatibleVariableOverride]
 
 
-class KubeRayInteractiveJob(BaseKubeRayResource):
+class KubeRayInteractiveJob(ClusterSharingKubeRayResource):
     """
     Provides a Ray Job for Dagster steps.
 
     Is the recommended way to run Ray workloads with automatic cluster management. It creates a Ray Job, connects to it in client mode and sets the `jobId` field. Cleanup is handled by the KubeRay controller or by the resource lifecycle logic.
+
+    With [`cluster_sharing`][dagster_ray.kuberay.configs.ClusterSharing], steps share a `RayCluster` built from
+    `ray_job.spec.ray_cluster_spec` instead: each step still gets its own `RayJob`, which runs on the shared
+    cluster through `clusterSelector`. See [Cluster Sharing][cluster-sharing].
 
     Info:
         Image defaults to `dagster/image` run tag.
@@ -75,8 +87,37 @@ class KubeRayInteractiveJob(BaseKubeRayResource):
         default=True,
         description="Whether to log `RayCluster` conditions while waiting for the RayCluster to become ready. Learn more: [KubeRay docs](https://docs.ray.io/en/latest/cluster/kubernetes/user-guides/observability.html#raycluster-status-conditions).",
     )
+    cluster_sharing: ClusterSharing = Field(  # pyright: ignore[reportIncompatibleVariableOverride]
+        default_factory=ClusterSharing,
+        description=CLUSTER_SHARING_DESCRIPTION
+        + " The shared `RayCluster` is built from `ray_job.spec.ray_cluster_spec`, with the `RayJob` metadata's labels and annotations, and each step's `RayJob` runs on it through `clusterSelector`. Deleting a step's `RayJob` leaves the shared cluster alone.",
+    )
 
     _cluster_name: str | None = PrivateAttr(default=None)
+    _ray_cluster_client: RayClusterClient | None = PrivateAttr(default=None)
+
+    @model_validator(mode="after")
+    def _validate_ray_cluster_options(self) -> Self:
+        """Reject what KubeRay would reject, depending on whether the `RayCluster` is the `RayJob`'s or shared.
+
+        The rejection happens in the controller, so without this the `RayJob` is created and then parked in
+        `ValidationFailed`.
+        """
+        spec = self.ray_job.spec
+        if not self.cluster_sharing.enabled:
+            # the RayCluster is part of the RayJob, which doesn't support these RayCluster options
+            reject_raycluster_only_options(spec.ray_cluster_spec)
+            return self
+
+        if spec.ray_cluster_spec is None:
+            raise ValueError("Cluster sharing creates the shared RayCluster from ray_job.spec.ray_cluster_spec.")
+        if spec.cluster_selector:
+            raise ValueError(
+                "Cluster sharing sets ray_job.spec.cluster_selector to the shared RayCluster, so it can't be set too."
+            )
+        if spec.suspend:
+            raise ValueError("KubeRay does not support suspending a RayJob that runs on an existing RayCluster.")
+        return self
 
     @property
     @override
@@ -111,11 +152,21 @@ class KubeRayInteractiveJob(BaseKubeRayResource):
         else:
             return self._cluster_name
 
+    @property
     @override
-    def get_dagster_tags(self, context: AnyDagsterContext) -> dict[str, str]:
-        tags = super().get_dagster_tags(context=context)
-        tags.update({"dagster/deployment": self.deployment_name})
-        return tags
+    def ray_cluster_client(self) -> RayClusterClient:
+        if self._ray_cluster_client is None:
+            self._ray_cluster_client = self.client.ray_cluster_client
+        return self._ray_cluster_client
+
+    @property
+    @override
+    def ray_cluster_name(self) -> str:
+        return self.cluster_name
+
+    @override
+    def _set_ray_cluster_name(self, name: str) -> None:
+        self._cluster_name = name
 
     @override
     def create(self, context: AnyDagsterContext):
@@ -123,10 +174,31 @@ class KubeRayInteractiveJob(BaseKubeRayResource):
         assert context.dagster_run is not None
 
         self._name = self.ray_job.metadata.get("name") or self._get_step_name(context)
+        image = self.image or context.dagster_run.tags.get("dagster/image")
 
-        k8s_manifest = self.ray_job.to_k8s(
-            image=(self.image or context.dagster_run.tags.get("dagster/image")),
-            labels=normalize_k8s_label_values(self.get_dagster_tags(context)),
+        ray_job = self.ray_job
+        if self.cluster_sharing.enabled:
+            # the shared cluster is named after the step that creates it, like this step's RayJob
+            self._get_or_create_shared_cluster(
+                context,
+                self.name,
+                lambda name, annotations: self._create_shared_cluster(context, name, image, annotations),
+            )
+            # this step's RayJob runs on the shared cluster instead of creating its own
+            ray_job = self.ray_job.model_copy(
+                update={
+                    "spec": self.ray_job.spec.model_copy(
+                        update={
+                            "ray_cluster_spec": None,
+                            "cluster_selector": {RAY_CLUSTER_SELECTOR_KEY: self.cluster_name},
+                        }
+                    )
+                }
+            )
+
+        k8s_manifest = ray_job.to_k8s(
+            image=image,
+            labels=self.get_k8s_labels(context),
             env_vars=self.get_env_vars_to_inject(),
             ray_start_params=self.get_ray_start_params_to_inject(),
         )
@@ -141,6 +213,33 @@ class KubeRayInteractiveJob(BaseKubeRayResource):
 
             if not resource:
                 raise RuntimeError(f"Couldn't create {self.display_name}")
+
+    def _create_shared_cluster(
+        self, context: AnyDagsterContext, name: str, image: str | None, annotations: Mapping[str, str]
+    ) -> None:
+        # don't recreate the cluster for step retries
+        if self.ray_cluster_client.get(name=name, namespace=self.namespace):
+            return
+
+        ray_cluster = RayClusterConfig(
+            metadata={
+                "namespace": self.namespace,
+                "labels": self.ray_job.metadata.get("labels", {}),
+                "annotations": self.ray_job.metadata.get("annotations", {}),
+            },
+            spec=self.ray_job.spec.ray_cluster_spec,  # pyright: ignore[reportArgumentType]  # validated to be set
+        )
+        k8s_manifest = ray_cluster.to_k8s(
+            image=image,
+            labels=self.get_k8s_labels(context),
+            annotations=annotations,
+            env_vars=self.get_env_vars_to_inject(),
+            ray_start_params=self.get_ray_start_params_to_inject(),
+        )
+        k8s_manifest["metadata"]["name"] = name
+
+        if not self.ray_cluster_client.create(body=k8s_manifest, namespace=self.namespace):
+            raise RuntimeError(f"Couldn't create RayCluster {self.namespace}/{name}")
 
     @override
     def wait(self, context: AnyDagsterContext):
@@ -168,7 +267,8 @@ class KubeRayInteractiveJob(BaseKubeRayResource):
     @override
     def on_ready(self, context: AnyDagsterContext):
         assert context.log is not None
-        msg = f"RayJob {self.namespace}/{self.name} has created a RayCluster {self.namespace}/{self.cluster_name}! Connection command:\n"
+        verb = "runs on the shared" if self.cluster_sharing.enabled else "has created a"
+        msg = f"RayJob {self.namespace}/{self.name} {verb} RayCluster {self.namespace}/{self.cluster_name}! Connection command:\n"
         msg += (
             f"kubectl -n {self.namespace} port-forward svc/{self.cluster_name}-head-svc 8265:8265 6379:6379 10001:10001"
         )
@@ -194,3 +294,21 @@ class KubeRayInteractiveJob(BaseKubeRayResource):
     @override
     def delete(self, context: AnyDagsterContext):
         self.client.delete(self.name, namespace=self.namespace)
+
+    @override
+    def cleanup(self, context: AnyDagsterContext, exception: BaseException | None):
+        assert context.log is not None
+        # stop renewing the sharing lock so it can expire once this step is done
+        self._stop_sharing_lock_heartbeat()
+        # deleting this step's RayJob leaves the shared cluster alone, so it follows the cleanup policy as usual
+        super().cleanup(context, exception)
+
+        # the shared cluster follows the cleanup policy too, but only once no step holds a lock on it
+        if not (self.cluster_sharing.enabled and self._cluster_name is not None):
+            return
+        if self._shared_cluster_in_use(context) or not self._should_delete(exception):
+            return
+        self.ray_cluster_client.delete(self.cluster_name, namespace=self.namespace)
+        context.log.info(
+            f'Deleted RayCluster {self.namespace}/{self.cluster_name} according to cleanup policy "{self.lifecycle.cleanup}"'
+        )

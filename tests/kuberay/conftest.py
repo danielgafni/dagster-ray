@@ -143,7 +143,8 @@ def delete_ray_clusters_left_by_test(request: pytest.FixtureRequest) -> Iterator
 
 @pytest.fixture(scope="session")
 def head_group_spec(dagster_ray_image: str) -> dict[str, Any]:
-    head_group_spec = DEFAULT_HEAD_GROUP_SPEC.copy()
+    # deep copies: the changes below would otherwise change dagster-ray's defaults for the rest of the session
+    head_group_spec = copy.deepcopy(DEFAULT_HEAD_GROUP_SPEC)
     head_group_spec["serviceType"] = "LoadBalancer"
     head_group_spec["template"]["spec"]["containers"][0]["image"] = dagster_ray_image
     head_group_spec["template"]["spec"]["containers"][0]["imagePullPolicy"] = "IfNotPresent"
@@ -161,7 +162,7 @@ def head_group_spec(dagster_ray_image: str) -> dict[str, Any]:
 
 @pytest.fixture(scope="session")
 def worker_group_specs(dagster_ray_image: str) -> list[dict[str, Any]]:
-    worker_group_specs = DEFAULT_WORKER_GROUP_SPECS.copy()
+    worker_group_specs = copy.deepcopy(DEFAULT_WORKER_GROUP_SPECS)
     worker_group_specs[0]["template"]["spec"]["containers"][0]["image"] = dagster_ray_image
     worker_group_specs[0]["template"]["spec"]["containers"][0]["imagePullPolicy"] = "IfNotPresent"
     worker_group_specs[0]["template"]["spec"]["containers"][0]["resources"] = copy.deepcopy(RAY_POD_RESOURCES)

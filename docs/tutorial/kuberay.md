@@ -223,7 +223,7 @@ By default `deletion_strategy` is unset and cleanup is governed by `shutdown_aft
 
 While [`KubeRayInteractiveJob`][dagster_ray.kuberay.KubeRayInteractiveJob] is recommended for production environments, [`KubeRayCluster`][dagster_ray.kuberay.KubeRayCluster] might be a better alternative for dev environments.
 
-Unlike `KubeRayInteractiveJob`, which can outsource garbage collection to the KubeRay controller, `KubeRayCluster` is entirely responsible for cluster management. This is bad for production environments (may result in dangling `RayCluster` instances if the Dagster step pod fails unexpectedly), but good for dev environments, because it allows `dagster-ray` to implement **cluster sharing**.
+Unlike `KubeRayInteractiveJob`, which can outsource garbage collection to the KubeRay controller, `KubeRayCluster` is entirely responsible for cluster management. This is bad for production environments (may result in dangling `RayCluster` instances if the Dagster step pod fails unexpectedly), but good for dev environments, because it allows `dagster-ray` to implement **cluster sharing**. `KubeRayInteractiveJob` supports cluster sharing too, with the same tradeoff for the shared cluster.
 
 ### Cluster Sharing
 
@@ -253,9 +253,8 @@ from dagster_ray.kuberay import KubeRayCluster
 from dagster_ray.kuberay.configs import RayClusterConfig, ClusterSharing
 
 ray_cluster = KubeRayCluster(
-    ray_cluster=RayClusterConfig(
-        cluster_sharing=ClusterSharing(enabled=True, ttl_seconds=3600)
-    )
+    ray_cluster=RayClusterConfig(...),
+    cluster_sharing=ClusterSharing(enabled=True, ttl_seconds=3600),
 )
 ```
 
@@ -273,6 +272,29 @@ Configuration options for cluster sharing can be found [here][dagster_ray.kubera
 
 A cluster suspended by [Idle Termination](#idle-termination) is resumed when a step selects it, though running clusters are preferred. A cluster suspended via `spec.suspend` is never reused, since `dagster-ray` doesn't override that setting.
 
+#### With `KubeRayInteractiveJob`
+
+[`KubeRayInteractiveJob`][dagster_ray.kuberay.KubeRayInteractiveJob] shares clusters the same way, with the same `cluster_sharing` options. The shared `RayCluster` is created from `ray_job.spec.ray_cluster_spec`, with the labels and annotations of `ray_job.metadata`. Each step still gets its own `RayJob`, which runs on the shared cluster through [`clusterSelector`](https://kuberay-project.github.io/kuberay/reference/api/#rayjobspec) instead of creating a cluster. So the `RayJob` still tracks the step's Ray job, and its `active_deadline_seconds` applies to the step.
+
+```python
+from dagster_ray.kuberay import KubeRayInteractiveJob
+from dagster_ray.kuberay.configs import ClusterSharing
+from dagster_ray.kuberay.resources.rayjob import InteractiveRayJobConfig
+
+interactive_rayjob = KubeRayInteractiveJob(
+    ray_job=InteractiveRayJobConfig(...),
+    cluster_sharing=ClusterSharing(enabled=True),
+)
+```
+
+The shared cluster outlives the `RayJob`s:
+
+- KubeRay never deletes a `RayCluster` selected by `clusterSelector`, so `shutdown_after_job_finishes` and `ttl_seconds_after_finished` only apply to the `RayJob`.
+- Each step's `RayJob` follows the resource's [`lifecycle.cleanup`][dagster_ray.configs.Lifecycle] policy. Deleting it leaves the shared cluster alone.
+- The shared cluster follows the same policy, but only once no step holds a lock on it. Use [Idle Termination](#idle-termination) or [garbage collection](#raycluster-garbage-collection) to stop it.
+
+`cluster_selector` and `suspend` can't be set together with cluster sharing: `dagster-ray` sets the former, and KubeRay doesn't support the latter for a `RayJob` on an existing cluster. Besides the `RayJob` and Lease permissions, the Dagster `ServiceAccount` needs `list`, `get`, `create`, `patch` and `delete` on `rayclusters` (`ray.io`).
+
 ### Idle Termination
 
 !!! warning
@@ -281,7 +303,7 @@ A cluster suspended by [Idle Termination](#idle-termination) is resumed when a s
 
 [`idle_termination_options`][dagster_ray.kuberay.configs.RayClusterSpec.idle_termination_options] makes the Ray Autoscaler suspend or delete a `RayCluster` once no Ray driver has been connected for `timeout_seconds`. A Dagster step connected to the cluster counts as a driver, so this only fires between steps. It suits [Cluster Sharing](#cluster-sharing): shared clusters outlive the steps that use them.
 
-KubeRay requires in-tree autoscaling with autoscaler v2 and `ray_version` 2.60.0 or later. `RayClusterSpec` raises at config time if any is missing. KubeRay rejects the field for `RayJob`, so it does not work with `KubeRayInteractiveJob`.
+KubeRay requires in-tree autoscaling with autoscaler v2 and `ray_version` 2.60.0 or later. `RayClusterSpec` raises at config time if any is missing. KubeRay rejects the field for `RayJob`, so `KubeRayInteractiveJob` only supports it with [cluster sharing](#with-kuberayinteractivejob), where its cluster is a separate `RayCluster`.
 
 ```python
 from dagster_ray.kuberay import KubeRayCluster

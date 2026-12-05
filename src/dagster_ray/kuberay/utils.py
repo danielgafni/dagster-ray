@@ -4,6 +4,9 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+# the label KubeRay puts on a `RayCluster`'s pods, and the key a `RayJob`'s `clusterSelector` selects a `RayCluster` by
+RAY_CLUSTER_SELECTOR_KEY = "ray.io/cluster"
+
 RETRYABLE_K8S_STATUSES = {
     404,  # Not Found — resource not yet created (e.g. RayCluster during RayJob startup)
     409,  # Conflict — concurrent update to the resource
