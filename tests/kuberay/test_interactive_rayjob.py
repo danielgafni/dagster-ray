@@ -693,6 +693,14 @@ def test_interactive_rayjob_cluster_sharing_cleanup_expired(
 
     result = dg.materialize([my_asset], resources={"interactive_rayjob": resource})
 
+    # KubeRay's finalizers remove the objects some time after the deletion
     label_selector = f"dagster/run-id={result.run_id}"
-    assert not rayjob_client.list(namespace=NAMESPACE, label_selector=label_selector)["items"]
-    assert not rayjob_client.ray_cluster_client.list(namespace=NAMESPACE, label_selector=label_selector)["items"]
+    for client in (rayjob_client, rayjob_client.ray_cluster_client):
+        deadline = time.monotonic() + 30
+        while active := [
+            item["metadata"]["name"]
+            for item in client.list(namespace=NAMESPACE, label_selector=label_selector)["items"]
+            if item["metadata"].get("deletionTimestamp") is None
+        ]:
+            assert time.monotonic() < deadline, f"not deleted: {active}"
+            time.sleep(1)
